@@ -2,73 +2,112 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Baymax</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b20">
   <meta name="baymax-voice-endpoint" content="">
+  <title>Baymax</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-  <link rel="stylesheet" href="./css/styles.css">
-  <script type="module" src="./js/app.js"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=viewport-1">
+  <script type="module" src="./js/app.js?v=viewport-1"></script>
 </head>
 <body>
-  <main>
-    <h1>Baymax</h1>
-    <p>Control por voz del vehículo de prueba.</p>
-    <section aria-labelledby="control">
-      <h2 id="control">Control</h2>
-      <dl>
-        <div><dt>Modo</dt><dd id="mode">Local</dd></div>
-        <div><dt>Estado</dt><dd id="state">Desarmado</dd></div>
-        <div><dt>Movimiento</dt><dd id="movement">Ninguno</dd></div>
-      </dl>
-      <label class="form-check mb-3">
-        <input class="form-check-input" id="remote-mode" type="checkbox">
-        <span class="form-check-label">Habilitar REST · solo con el vehículo desconectado</span>
-      </label>
-      <div class="voice-actions">
-        <button class="btn btn-outline-light" id="arm" type="button" aria-pressed="false">Armar simulación</button>
-        <button class="btn btn-danger" id="stop" type="button">DETENER</button>
+  <main class="app-shell">
+    <header class="app-header">
+      <h1>Baymax <span>Control por voz</span></h1>
+      <button class="btn stop" id="stop" type="button">DETENER</button>
+    </header>
+    <div class="workspace">
+      <nav class="view-tabs" aria-label="Vistas de Baymax" role="tablist">
+        <button role="tab" id="tab-control" aria-controls="view-control" aria-selected="true">Control</button>
+        <button role="tab" id="tab-voice" aria-controls="view-voice" aria-selected="false" tabindex="-1">Voz</button>
+        <button role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false" tabindex="-1">IA</button>
+        <button role="tab" id="tab-proposal" aria-controls="view-proposal" aria-selected="false" tabindex="-1">Propuesta</button>
+        <button role="tab" id="tab-connection" aria-controls="view-connection" aria-selected="false" tabindex="-1">Conexión</button>
+      </nav>
+      <div class="panels">
+        <section id="view-control" role="tabpanel" aria-labelledby="tab-control" tabindex="0">
+          <h2>Control</h2>
+          <dl class="metrics">
+            <div><dt>Modo</dt><dd id="mode">Local</dd></div>
+            <div><dt>Estado</dt><dd id="state">Desarmado</dd></div>
+            <div><dt>Movimiento</dt><dd id="movement">Ninguno</dd></div>
+          </dl>
+          <label class="rest-option">
+            <input class="form-check-input" id="remote-mode" type="checkbox">
+            <span>Habilitar REST <small>Vehículo desconectado</small></span>
+          </label>
+          <div class="voice-actions">
+            <button class="btn outline" id="arm" type="button" aria-pressed="false">Armar simulación</button>
+            <button class="btn action" type="button" data-view="voice">Ir a voz</button>
+          </div>
+          <p id="control-status" class="feedback" role="status">Simulación desarmada.</p>
+        </section>
+        <section id="view-voice" role="tabpanel" aria-labelledby="tab-voice" tabindex="0" hidden>
+          <h2>Voz</h2>
+          <p>Di <strong>«Oye Baymax»</strong> y espera el aviso para hablar.</p>
+          <p class="hint">El navegador puede enviar audio al reconocer la frase. El clip se queda aquí hasta que pulses Interpretar.</p>
+          <div class="voice-actions">
+            <button class="btn action" id="listen" type="button" aria-pressed="false">Activar escucha</button>
+            <button class="btn outline" id="finish" type="button" disabled>Finalizar</button>
+            <button class="btn outline" type="button" data-view="ai">Ir a IA</button>
+          </div>
+          <p id="voice-status" class="feedback" role="status">Escucha desactivada.</p>
+          <audio id="playback" controls hidden aria-label="Grabación de prueba"></audio>
+        </section>
+        <section id="view-ai" role="tabpanel" aria-labelledby="tab-ai" tabindex="0" hidden>
+          <h2>Interpretar grabación</h2>
+          <p class="hint">Interpretar envía el clip al proveedor seleccionado.</p>
+          <div class="fields">
+            <label for="provider">Proveedor
+              <select id="provider" class="form-select"><option value="gemini">Gemini</option><option value="groq">Groq</option></select>
+            </label>
+            <label for="access-token">Token de Baymax
+              <input id="access-token" class="form-control" type="password" autocomplete="off">
+            </label>
+          </div>
+          <div class="voice-actions">
+            <button class="btn action" id="interpret" type="button" disabled>Interpretar</button>
+            <button class="btn outline" id="cancel-interpretation" type="button" disabled>Cancelar</button>
+          </div>
+          <p id="ai-status" class="feedback" role="status">Graba una instrucción para comenzar.</p>
+        </section>
+        <section id="view-proposal" role="tabpanel" aria-labelledby="tab-proposal" tabindex="0" hidden>
+          <h2>Propuesta</h2>
+          <dl class="metrics">
+            <div><dt>Comando</dt><dd id="proposal">—</dd></div>
+            <div><dt>Latencia</dt><dd id="latency">—</dd></div>
+          </dl>
+          <div>
+            <p class="label">Transcripción</p>
+            <p id="transcript">—</p>
+          </div>
+          <div class="voice-actions transcript-actions" id="transcript-pages" hidden>
+            <button class="btn outline" id="transcript-prev" type="button" aria-label="Fragmento anterior">‹</button>
+            <span id="transcript-page"></span>
+            <button class="btn outline" id="transcript-next" type="button" aria-label="Fragmento siguiente">›</button>
+          </div>
+          <p id="proposal-status" class="feedback" role="status"></p>
+          <div class="voice-actions">
+            <button class="btn action" id="confirm" type="button" disabled>Confirmar</button>
+            <button class="btn outline" type="button" data-view="control">Ir a control</button>
+            <button class="btn outline" type="button" data-view="ai">Ir a IA</button>
+          </div>
+        </section>
+        <section id="view-connection" role="tabpanel" aria-labelledby="tab-connection" tabindex="0" hidden>
+          <h2>Conexión</h2>
+          <dl class="metrics">
+            <div><dt>API IoT</dt><dd id="api-status">Sin verificar</dd></div>
+            <div><dt>WSS</dt><dd id="ws-status">Desconectado</dd></div>
+            <div><dt>RDS</dt><dd id="rds-status">Sin verificar</dd></div>
+          </dl>
+          <dl class="messages">
+            <div><dt>Respuesta HTTP</dt><dd id="http-result">—</dd></div>
+            <div><dt>Último evento WSS</dt><dd id="ws-event">—</dd></div>
+          </dl>
+          <button class="btn outline" id="retry-iot" type="button" hidden>Reintentar conexión</button>
+        </section>
       </div>
-      <p id="control-status" class="voice-status" role="status">Simulación desarmada.</p>
-      <dl>
-        <div><dt>API IoT</dt><dd id="api-status">Sin verificar</dd></div>
-        <div><dt>WSS</dt><dd id="ws-status">Desconectado</dd></div>
-        <div><dt>RDS</dt><dd id="rds-status">Sin verificar</dd></div>
-        <div><dt>Respuesta HTTP</dt><dd id="http-result">—</dd></div>
-        <div><dt>Último evento WSS</dt><dd id="ws-event">—</dd></div>
-      </dl>
-      <button class="btn btn-outline-light" id="retry-iot" type="button" hidden>Reintentar conexión</button>
-      <p>Activa la escucha, di <strong>«Oye Baymax»</strong> y espera el aviso para hablar.</p>
-      <p class="hint">Mientras esperas la frase, el navegador puede procesar audio mediante su servicio de reconocimiento. La grabación de prueba permanece en esta página.</p>
-      <div class="voice-actions">
-        <button class="btn btn-info" id="listen" type="button" aria-pressed="false">Activar escucha</button>
-        <button class="btn btn-outline-light" id="finish" type="button" disabled>Finalizar grabación</button>
-      </div>
-      <p id="voice-status" class="voice-status" role="status">Escucha desactivada.</p>
-      <audio id="playback" controls hidden aria-label="Grabación de prueba"></audio>
-    </section>
-    <section class="interpretation" aria-labelledby="interpretation">
-      <h2 id="interpretation">Interpretar grabación</h2>
-      <p>Al pulsar Interpretar, el clip se envía al proveedor seleccionado para generar una propuesta.</p>
-      <div class="voice-actions">
-        <div><label for="provider">Proveedor de IA</label>
-          <select id="provider" class="form-select"><option value="gemini">Gemini</option><option value="groq">Groq</option></select>
-        </div>
-        <div><label for="access-token">Token de Baymax</label>
-          <input id="access-token" class="form-control" type="password" autocomplete="off">
-        </div>
-      </div>
-      <div class="voice-actions mt-3">
-        <button class="btn btn-info" id="interpret" type="button" disabled>Interpretar</button>
-        <button class="btn btn-outline-light" id="cancel-interpretation" type="button" disabled>Cancelar</button>
-        <button class="btn btn-success" id="confirm" type="button" disabled>Confirmar</button>
-      </div>
-      <p id="ai-status" class="voice-status" role="status">Graba una instrucción para comenzar.</p>
-      <dl>
-        <div><dt>Transcripción</dt><dd id="transcript">—</dd></div>
-        <div><dt>Propuesta</dt><dd id="proposal">—</dd></div>
-        <div><dt>Latencia</dt><dd id="latency">—</dd></div>
-      </dl>
-    </section>
+    </div>
   </main>
 </body>
 </html>

@@ -10,7 +10,7 @@ export function renderControlState({ mode, state }) {
   element('state').textContent = state;
 }
 
-export function bindVoiceControls(createAudioManager, config) {
+export function bindVoiceControls(createAudioManager, config, views) {
   const {wakePhrase, maxDurationMs, voiceEndpoint, proposalTtlMs} = config;
   const api = createApiClient(config);
   const remoteMode = element('remote-mode');
@@ -73,6 +73,33 @@ export function bindVoiceControls(createAudioManager, config) {
   let pending;
   const arm = element('arm');
   const confirm = element('confirm');
+  const proposalStatus = element('proposal-status');
+  const transcriptPages = element('transcript-pages');
+  const prevPage = element('transcript-prev');
+  const nextPage = element('transcript-next');
+  let transcript = [];
+  let transcriptPage = 0;
+
+  function paintTranscript() {
+    element('transcript').textContent = transcript[transcriptPage] || '—';
+    transcriptPages.hidden = transcript.length < 2;
+    element('transcript-page').textContent = `${transcriptPage + 1} / ${transcript.length}`;
+    prevPage.disabled = transcriptPage === 0;
+    nextPage.disabled = transcriptPage >= transcript.length - 1;
+  }
+
+  function showTranscript(text) {
+    const chars = Array.from(text);
+    transcript = [];
+    for (let offset = 0; offset < chars.length; offset += 64) {
+      transcript.push(chars.slice(offset, offset + 64).join(''));
+    }
+    transcriptPage = 0;
+    paintTranscript();
+  }
+
+  prevPage.addEventListener('click', () => { transcriptPage--; paintTranscript(); });
+  nextPage.addEventListener('click', () => { transcriptPage++; paintTranscript(); });
   const command = createCommandController({
     proposalTtlMs,
     onChange({armed, proposal, movement}, message) {
@@ -81,6 +108,7 @@ export function bindVoiceControls(createAudioManager, config) {
       element('state').textContent = movement ? 'CONFIRMADO' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
       element('control-status').textContent = message;
+      proposalStatus.textContent = proposal && !armed ? 'Arma el control para confirmar.' : message;
       if (proposal) {
         aiStatus.textContent = armed ? 'Propuesta vigente. Confirma o cancela.' : 'Arma el control para confirmar.';
       } else if (!pending && !movement) {
@@ -102,7 +130,9 @@ export function bindVoiceControls(createAudioManager, config) {
   }
 
   function clearResult() {
-    for (const id of ['transcript', 'proposal', 'latency']) element(id).textContent = '—';
+    showTranscript('');
+    proposalStatus.textContent = '';
+    for (const id of ['proposal', 'latency']) element(id).textContent = '—';
   }
 
   function cancelInterpretation(message) {
@@ -261,12 +291,14 @@ export function bindVoiceControls(createAudioManager, config) {
         blob: clip, signal: request.signal,
       });
       if (pending !== request) return;
-      element('transcript').textContent = result.transcripcion || 'Sin voz reconocida';
+      showTranscript(result.transcripcion || 'Sin voz reconocida');
       if (command.offer(result)) {
         element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
+        if (views.isActive('ai')) views.show('proposal', true);
       } else {
         element('proposal').textContent = 'Orden rechazada';
         aiStatus.textContent = 'La instrucción no produjo una propuesta válida.';
+        proposalStatus.textContent = aiStatus.textContent;
       }
     } catch (error) {
       if (pending !== request) return;

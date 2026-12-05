@@ -16,6 +16,8 @@ IOT_WRITE = "/dev/iot/vehicles/1/movements"
 
 
 class DevHandler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+
     def local_request(self):
         if (self.headers.get("Host") != f"{HOST}:{PORT}" or
                 self.headers.get("Origin", ORIGIN) != ORIGIN):

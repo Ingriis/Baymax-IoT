@@ -4,7 +4,7 @@ Proyecto independiente para interpretar instrucciones de voz en español, mostra
 
 ## Arranque local
 
-Abre `frontend/index.html` con Live Server o ejecuta `python -m http.server 8080 --directory frontend` desde la raíz y visita `http://localhost:8080/`. La interfaz abre en modo local y desarmado. Pulsa Activar escucha, di «Oye Baymax», espera el aviso y pronuncia una orden. Finaliza manualmente o espera el límite de ocho segundos. El navegador puede usar un servicio remoto para reconocer la frase de activación. El clip grabado se puede reproducir en la página o enviar al proveedor con Interpretar. El resultado de IA es una propuesta. En modo local puedes armar la simulación, confirmar la propuesta dentro de 20 segundos o cancelarla.
+Abre `frontend/index.html` con Live Server o ejecuta `python dev_server.py` desde la raíz y visita `http://127.0.0.1:8081/`. La interfaz abre en modo local y desarmado. Pulsa Activar escucha, di «Oye Baymax», espera el aviso y pronuncia una orden. Finaliza manualmente o espera el límite de ocho segundos. El navegador puede usar un servicio remoto para reconocer la frase de activación. El clip grabado se puede reproducir en la página o enviar al proveedor con Interpretar. El resultado de IA es una propuesta. En modo local puedes armar la simulación, confirmar la propuesta dentro de 20 segundos o cancelarla.
 
 Para iniciar el servicio auxiliar en PowerShell, ejecuta desde la raíz:
 
@@ -56,3 +56,7 @@ La prueba con el cliente WSS independiente recibió `initial_state`, HTTP 201 al
 [Repositorio](https://github.com/Ingriis/Baymax-IoT) · [Frontend en GitHub Pages](https://ingriis.github.io/Baymax-IoT/)
 
 GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Jekyll excluye el backend, el servidor de desarrollo y las pruebas. Para activar la interpretación pública, despliega FastAPI detrás de un proxy HTTPS en EC2, configura la URL en la etiqueta `baymax-voice-endpoint` y autoriza el origen `https://ingriis.github.io` en `VOICE_ALLOWED_ORIGINS`. Mantén el token y las claves en el entorno del servidor.
+
+## Uso sin desplazamiento
+
+Usa las pestañas de Control, Voz, IA, Propuesta y Conexión. **DETENER** permanece en el encabezado. Las transcripciones largas se leen por fragmentos; las pestañas también se pueden recorrer con las flechas del teclado.
