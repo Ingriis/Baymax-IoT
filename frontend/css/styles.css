@@ -22,3 +22,9 @@ dl { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
 dt { color: #adc7cc; }
 dd { margin: 0; }
 :focus-visible { outline: 2px solid #69e4cb; outline-offset: 3px; }
+
+.hint { color: #adc7cc; font-size: .9rem; }
+.voice-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.voice-status { margin-block: 1rem; }
+.voice-status[data-state="recording"] { color: #ffc5bd; }
+audio { max-width: 100%; }

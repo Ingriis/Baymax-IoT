@@ -1,4 +1,288 @@
+import { interpretClip } from './ai-client.js';
+import { createCommandController } from './command-controller.js';
+import { createApiClient } from './api-client.js';
+import { createWsClient } from './ws-client.js';
+
+const element = id => document.getElementById(id);
+
 export function renderControlState({ mode, state }) {
-  document.getElementById('mode').textContent = mode;
-  document.getElementById('state').textContent = state;
+  element('mode').textContent = mode;
+  element('state').textContent = state;
+}
+
+export function bindVoiceControls(createAudioManager, config) {
+  const {wakePhrase, maxDurationMs, voiceEndpoint, proposalTtlMs} = config;
+  const api = createApiClient(config);
+  const remoteMode = element('remote-mode');
+  const retry = element('retry-iot');
+  let remoteEnabled = false;
+  let connected = false;
+  let catalogReady = false;
+  let commands = new Map();
+  let connectionVersion = 0;
+  const transport = {
+    find: code => commands.get(code),
+    stopCommand: () => [...commands.values()].find(entry => entry.name === 'DETENER'),
+    ready: () => catalogReady && connected && Boolean(transport.stopCommand()),
+    async send(entry) {
+      if (!entry) throw new Error('DETENER no está en el catálogo activo.');
+      element('http-result').textContent = `Pendiente · ${entry.name}`;
+      try {
+        const result = await api.send(entry);
+        element('http-result').textContent = `HTTP ${result.status} · ${entry.name} · código ${entry.code}`;
+        return result;
+      } catch (error) {
+        element('http-result').textContent = `${entry.name} · ${error.message}`;
+        throw error;
+      }
+    },
+  };
+  const ws = createWsClient(config, {
+    onState(state) {
+      const wasConnected = connected;
+      connected = state === 'online';
+      element('ws-status').textContent = {
+        connecting: 'Conectando', reconnecting: 'Reconectando', online: 'Conectado', offline: 'Desconectado',
+      }[state];
+      if (remoteEnabled && wasConnected && !connected) stopControl('WSS desconectado · Control desarmado.');
+      syncInterpretationControls();
+    },
+    onEvent(event) {
+      element('ws-event').textContent = event.type === 'initial_state'
+        ? 'initial_state · Estado inicial del vehículo'
+        : `movement · vehículo ${event.id_vehiculo} · código ${event.codigo} · ${event.timestamp ?? 'sin hora'}`;
+    },
+  });
+  const toggle = element('listen');
+  const finish = element('finish');
+  const status = element('voice-status');
+  const playback = element('playback');
+  let active = false;
+  const interpret = element('interpret');
+  const cancel = element('cancel-interpretation');
+  const provider = element('provider');
+  const token = element('access-token');
+  const aiStatus = element('ai-status');
+  const unavailableMessage = 'El servicio de interpretación todavía no está configurado para este sitio.';
+  if (!voiceEndpoint) {
+    aiStatus.textContent = unavailableMessage;
+    provider.disabled = token.disabled = true;
+  }
+  let audioUrl;
+  let clip;
+  let pending;
+  const arm = element('arm');
+  const confirm = element('confirm');
+  const command = createCommandController({
+    proposalTtlMs,
+    onChange({armed, proposal, movement}, message) {
+      arm.textContent = armed ? 'Desarmar control' : remoteEnabled ? 'Armar REST' : 'Armar simulación';
+      arm.setAttribute('aria-pressed', String(armed));
+      element('state').textContent = movement ? 'CONFIRMADO' : armed ? 'Armado' : 'Desarmado';
+      element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
+      element('control-status').textContent = message;
+      if (proposal) {
+        aiStatus.textContent = armed ? 'Propuesta vigente. Confirma o cancela.' : 'Arma el control para confirmar.';
+      } else if (!pending && !movement) {
+        element('proposal').textContent = '—';
+        aiStatus.textContent = message;
+      }
+      syncInterpretationControls();
+    },
+  });
+
+  function syncInterpretationControls() {
+    const {armed, proposal, movement, stopping} = command.snapshot();
+    interpret.disabled = !voiceEndpoint || !clip || !token.value.trim() || Boolean(pending || movement);
+    cancel.disabled = !pending && !proposal;
+    confirm.disabled = !armed || !proposal || Boolean(pending || movement || stopping)
+      || (remoteEnabled && !transport.ready());
+    arm.disabled = stopping || (remoteEnabled && !armed && !transport.ready());
+    arm.textContent = armed ? 'Desarmar control' : remoteEnabled ? 'Armar REST' : 'Armar simulación';
+  }
+
+  function clearResult() {
+    for (const id of ['transcript', 'proposal', 'latency']) element(id).textContent = '—';
+  }
+
+  function cancelInterpretation(message) {
+    pending?.abort();
+    pending = undefined;
+    command.invalidate(message);
+    clearResult();
+    aiStatus.textContent = message;
+    syncInterpretationControls();
+  }
+
+  function clearClip() {
+    playback.pause();
+    playback.removeAttribute('src');
+    playback.load();
+    playback.hidden = true;
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = undefined;
+    clip = undefined;
+  }
+
+  const audio = createAudioManager({
+    wakePhrase,
+    maxDurationMs,
+    onState(state, message) {
+      active = state !== 'idle' && state !== 'error';
+      toggle.textContent = active ? 'Desactivar escucha' : 'Activar escucha';
+      toggle.setAttribute('aria-pressed', String(active));
+      finish.disabled = state !== 'recording';
+      status.textContent = message;
+      status.dataset.state = state;
+      if (state === 'recording') {
+        clearClip();
+        cancelInterpretation('Grabando una nueva instrucción.');
+      }
+      if (state === 'error') {
+        clearClip();
+        cancelInterpretation('La captura de voz falló.');
+        command.stop('Control desarmado por un fallo de captura.');
+      }
+    },
+    onClip(blob) {
+      clearClip();
+      clip = blob;
+      cancelInterpretation(voiceEndpoint ? 'Grabación lista para interpretar.' : unavailableMessage);
+      audioUrl = URL.createObjectURL(blob);
+      playback.src = audioUrl;
+      playback.hidden = false;
+    },
+  });
+
+  if (!audio.supported) {
+    toggle.disabled = true;
+    status.textContent = 'El reconocimiento de voz requiere un navegador compatible y HTTPS o localhost.';
+  }
+  toggle.addEventListener('click', () => {
+    if (active) audio.stop();
+    else audio.start();
+  });
+  finish.addEventListener('click', audio.finish);
+  playback.addEventListener('play', () => {
+    if (active) audio.stop('Escucha pausada durante la reproducción.');
+  });
+  token.addEventListener('input', syncInterpretationControls);
+  provider.addEventListener('change', () => {
+    cancelInterpretation(clip ? 'Grabación lista para interpretar.' : 'Graba una instrucción para comenzar.');
+  });
+  function stopControl(message, forceRemote = false) {
+    if (active) audio.stop();
+    clearClip();
+    cancelInterpretation(message);
+    command.stop(message, {forceRemote});
+  }
+
+  async function connectVehicle() {
+    const version = ++connectionVersion;
+    catalogReady = false;
+    retry.hidden = true;
+    element('api-status').textContent = 'Consultando catálogo';
+    element('rds-status').textContent = 'Verificando';
+    ws.start();
+    syncInterpretationControls();
+    void api.databaseHealth().then(available => {
+      if (version === connectionVersion) element('rds-status').textContent = available ? 'Disponible' : 'No disponible';
+    }, () => {
+      if (version === connectionVersion) element('rds-status').textContent = 'Sin verificar';
+    });
+    try {
+      const current = await api.loadCatalog();
+      if (version !== connectionVersion) return;
+      commands = current;
+      if (!transport.stopCommand()) throw new Error('DETENER no está disponible en el catálogo.');
+      catalogReady = true;
+      element('api-status').textContent = 'Conectada';
+    } catch (error) {
+      if (version !== connectionVersion) return;
+      element('api-status').textContent = error.message;
+      retry.hidden = false;
+    }
+    syncInterpretationControls();
+  }
+
+  remoteMode.addEventListener('change', () => {
+    const next = remoteMode.checked;
+    stopControl('Cambio de modo · Control desarmado.');
+    remoteEnabled = next;
+    command.setRemote(next ? transport : undefined);
+    element('mode').textContent = next ? 'REST' : 'Local';
+    if (next) void connectVehicle();
+    else {
+      connectionVersion++;
+      catalogReady = false;
+      ws.stop();
+      retry.hidden = true;
+      element('api-status').textContent = 'Sin verificar';
+      element('rds-status').textContent = 'Sin verificar';
+    }
+    syncInterpretationControls();
+  });
+  retry.addEventListener('click', () => { if (remoteEnabled) void connectVehicle(); });
+  window.addEventListener('offline', () => {
+    if (remoteEnabled) stopControl('Red desconectada · Control desarmado.');
+  });
+  arm.addEventListener('click', () => {
+    if (command.snapshot().armed) stopControl('Control desarmado.');
+    else command.arm();
+  });
+  element('stop').addEventListener('click', () => stopControl(
+    remoteEnabled ? 'DETENER solicitado · Control desarmado.' : 'DETENER · Simulación desarmada.',
+    remoteEnabled,
+  ));
+  cancel.addEventListener('click', () => {
+    clearClip();
+    cancelInterpretation('Propuesta o solicitud cancelada.');
+  });
+  confirm.addEventListener('click', () => {
+    if (!command.confirm()) return;
+    clearClip();
+    element('proposal').textContent = 'Confirmada';
+    aiStatus.textContent = remoteEnabled ? 'Confirmación recibida · modo REST.' : 'Confirmación recibida en modo local.';
+    syncInterpretationControls();
+  });
+  interpret.addEventListener('click', async () => {
+    if (interpret.disabled) return;
+    if (active) audio.stop('Escucha pausada durante la interpretación.');
+    cancelInterpretation('Preparando interpretación…');
+    const request = new AbortController();
+    const start = performance.now();
+    pending = request;
+    syncInterpretationControls();
+    aiStatus.textContent = 'Interpretando la grabación…';
+    const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
+    try {
+      const result = await interpretClip({
+        url: voiceEndpoint, provider: provider.value, token: token.value.trim(),
+        blob: clip, signal: request.signal,
+      });
+      if (pending !== request) return;
+      element('transcript').textContent = result.transcripcion || 'Sin voz reconocida';
+      if (command.offer(result)) {
+        element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
+      } else {
+        element('proposal').textContent = 'Orden rechazada';
+        aiStatus.textContent = 'La instrucción no produjo una propuesta válida.';
+      }
+    } catch (error) {
+      if (pending !== request) return;
+      command.stop('Control desarmado por un fallo de interpretación.');
+      aiStatus.textContent = request.signal.aborted ? request.signal.reason.message : error.message;
+    } finally {
+      clearTimeout(timeout);
+      if (pending === request) {
+        element('latency').textContent = `${Math.round(performance.now() - start)} ms`;
+        pending = undefined;
+        syncInterpretationControls();
+      }
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopControl('Control desarmado al ocultar la página.');
+  });
+  window.addEventListener('pagehide', () => stopControl('Control desarmado al salir de la página.'));
 }

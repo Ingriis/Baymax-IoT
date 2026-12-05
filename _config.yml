@@ -1,0 +1,6 @@
+title: Baymax
+exclude:
+  - backend/
+  - dev_server.py
+  - frontend/tests/
+  - README.md
