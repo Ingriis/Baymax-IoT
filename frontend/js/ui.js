@@ -1,4 +1,4 @@
-import { interpretClip } from './ai-client.js';
+import { interpretClip } from './ai-client.js?v=sin-token';
 import { createCommandController } from './command-controller.js';
 import { createApiClient } from './api-client.js';
 import { createWsClient } from './ws-client.js';
@@ -62,7 +62,6 @@ export function bindVoiceControls(createAudioManager, config) {
   const interpret = element('interpret');
   const cancel = element('cancel-interpretation');
   const provider = element('provider');
-  const token = element('access-token');
   function setFeedback(phase, message) {
     status.textContent = message;
     document.querySelector('.console').dataset.phase = phase;
@@ -70,7 +69,7 @@ export function bindVoiceControls(createAudioManager, config) {
   const unavailableMessage = 'El servicio de interpretación todavía no está configurado para este sitio.';
   if (!voiceEndpoint) {
     element('service-notice').textContent = unavailableMessage;
-    provider.disabled = token.disabled = true;
+    provider.disabled = true;
   }
   let audioUrl;
   let clip;
@@ -115,7 +114,7 @@ export function bindVoiceControls(createAudioManager, config) {
 
   function syncInterpretationControls() {
     const {proposal, movement, stopping} = command.snapshot();
-    const canInterpret = voiceEndpoint && clip && token.value.trim();
+    const canInterpret = voiceEndpoint && clip;
     const busy = Boolean(pending || movement || stopping);
     toggle.hidden = recording || busy || Boolean(proposal);
     finish.hidden = !recording;
@@ -181,8 +180,8 @@ export function bindVoiceControls(createAudioManager, config) {
       syncInterpretationControls();
       queueMicrotask(() => {
         if (clip !== blob) return;
-        if (voiceEndpoint && token.value.trim()) void interpretRecording();
-        else audio.stop(voiceEndpoint ? 'Grabación lista. Configura el token para interpretarla.' : unavailableMessage);
+        if (voiceEndpoint) void interpretRecording();
+        else audio.stop(unavailableMessage);
       });
     },
   });
@@ -221,7 +220,6 @@ export function bindVoiceControls(createAudioManager, config) {
     element('settings-general').hidden = !diagnostics.hidden;
     toggleConnection.textContent = diagnostics.hidden ? 'Ver conexión' : 'Volver a ajustes';
   });
-  token.addEventListener('input', syncInterpretationControls);
   provider.addEventListener('change', () => {
     cancelInterpretation(clip ? 'Grabación lista para interpretar.' : 'Graba una instrucción para comenzar.');
   });
@@ -309,7 +307,7 @@ export function bindVoiceControls(createAudioManager, config) {
     const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
     try {
       const result = await interpretClip({
-        url: voiceEndpoint, provider: provider.value, token: token.value.trim(),
+        url: voiceEndpoint, provider: provider.value,
         blob: clip, signal: request.signal,
       });
       if (pending !== request) return;

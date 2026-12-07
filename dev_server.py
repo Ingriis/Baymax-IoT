@@ -52,7 +52,6 @@ class DevHandler(SimpleHTTPRequestHandler):
                 self.send_error(403)
                 return
             target = VOICE
-            headers["Authorization"] = self.headers.get("Authorization", "")
             limit, timeout = 2065536, 31
         else:
             self.send_error(404)

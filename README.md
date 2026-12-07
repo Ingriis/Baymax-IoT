@@ -26,12 +26,12 @@ Abre [Swagger local](http://127.0.0.1:8001/docs). En Linux usa `.venv/bin/python
 
 ## Configurar interpretación con IA
 
-1. Copia `backend/.env.example` a `backend/.env`. Crea un token de acceso local con `python -c "import secrets; print(secrets.token_urlsafe(32))"` y guárdalo como `VOICE_ACCESS_TOKEN`.
+1. Copia `backend/.env.example` a `backend/.env`.
 2. Configura la clave y el modelo de un proveedor gratuito habilitado en tu cuenta. Gemini necesita `GEMINI_API_KEY` y `GEMINI_MODEL` (audio y JSON). Groq necesita `GROQ_API_KEY` y `GROQ_CHAT_MODEL` (salida JSON), además del modelo de transcripción de la plantilla. Consulta [AI Studio](https://aistudio.google.com/apikey) y [Groq Console](https://console.groq.com/keys).
-3. Reinicia FastAPI. En la interfaz selecciona el proveedor, escribe el token de Baymax y pulsa **Interpretar** después de grabar. El token de Baymax se introduce en la página. Para probar desde Swagger, usa Authorize, elige el proveedor y adjunta un WAV PCM. Las claves de Gemini o Groq quedan en el servidor.
+3. Reinicia FastAPI, selecciona el proveedor y graba una instrucción. Para probar desde Swagger, elige el proveedor y adjunta un WAV PCM. Las claves quedan en el servidor.
 4. Para teléfono, el frontend y el auxiliar deben servirse por HTTPS. Configura la URL HTTPS de `/voice/interpret` en la etiqueta `baymax-voice-endpoint` de `frontend/index.html` y autoriza el origen exacto en `VOICE_ALLOWED_ORIGINS`. En el proxy limita también la carga de solicitud a 2 MB más un margen para multipart.
 
-El navegador convierte el clip a WAV PCM mono de 16 bits y 16 kHz antes de enviarlo. El servicio requiere autenticación, limita las solicitudes y comprueba el formato, tamaño y duración del audio antes de consultar IA. Valida la propuesta contra el catálogo activo y devuelve el código real como texto. Las cargas y transcripciones no se guardan como archivos de la aplicación.
+El navegador convierte el clip a WAV PCM mono de 16 bits y 16 kHz antes de enviarlo. El servicio es público cuando tiene una URL HTTPS. Limita las solicitudes y comprueba el formato, tamaño y duración del audio antes de consultar IA. Valida la propuesta contra el catálogo activo y devuelve el código real como texto. Las cargas y transcripciones no se guardan como archivos de la aplicación.
 
 Desde `backend/`, ejecuta `.\.venv\Scripts\python.exe -m unittest -v` para verificar el contrato con el catálogo y los proveedores simulados, sin usar cuotas.
 
@@ -55,8 +55,8 @@ La prueba con el cliente WSS independiente recibió `initial_state`, HTTP 201 al
 
 [Repositorio](https://github.com/Ingriis/Baymax-IoT) · [Frontend en GitHub Pages](https://ingriis.github.io/Baymax-IoT/)
 
-GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Jekyll excluye el backend, el servidor de desarrollo y las pruebas. Para activar la interpretación pública, despliega FastAPI detrás de un proxy HTTPS en EC2, configura la URL en la etiqueta `baymax-voice-endpoint` y autoriza el origen `https://ingriis.github.io` en `VOICE_ALLOWED_ORIGINS`. Mantén el token y las claves en el entorno del servidor.
+GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Jekyll excluye el backend, el servidor de desarrollo y las pruebas. Para activar la interpretación pública, despliega FastAPI detrás de un proxy HTTPS en EC2, configura la URL en la etiqueta `baymax-voice-endpoint` y autoriza el origen `https://ingriis.github.io` en `VOICE_ALLOWED_ORIGINS`. Mantén las claves en el entorno del servidor. CORS controla qué orígenes pueden usar la API desde un navegador. El límite de solicitudes reduce el consumo de la cuota.
 
 ## Uso sin desplazamiento
 
-Baymax usa una pantalla. Configura el proveedor, token y modo en **Ajustes**. Con un token configurado, el clip se interpreta automáticamente al finalizar. Revisa el resultado y pulsa **Confirmar** para aplicar el comando propuesto en el modo visible. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
+Baymax usa una pantalla. Configura el proveedor y modo en **Ajustes**. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. Revisa el resultado y pulsa **Confirmar** para aplicar el comando propuesto en el modo visible. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.

@@ -7,7 +7,7 @@
   <meta name="baymax-voice-endpoint" content="">
   <title>Baymax</title>
   <link rel="stylesheet" href="./css/styles.css?v=signal-1">
-  <script type="module" src="./js/app.js?v=signal-1"></script>
+  <script type="module" src="./js/app.js?v=sin-token"></script>
 </head>
 <body>
   <main class="app-shell">
@@ -58,13 +58,10 @@
       </div>
     </header>
     <div id="settings-general">
-      <p id="service-notice" class="hint">Al grabar, Baymax envía el clip al proveedor si configuraste un token. El navegador puede procesar el audio para reconocer la frase.</p>
+      <p id="service-notice" class="hint">Si el servicio está disponible, Baymax envía el clip al proveedor al finalizar. El navegador puede procesar el audio para reconocer la frase.</p>
       <div class="fields">
         <label for="provider">Proveedor
           <select id="provider"><option value="groq">Groq</option><option value="gemini">Gemini</option></select>
-        </label>
-        <label for="access-token">Token de Baymax
-          <input id="access-token" type="password" autocomplete="off">
         </label>
       </div>
       <label class="rest-option"><input id="remote-mode" type="checkbox"> REST · solo con el vehículo desconectado</label>

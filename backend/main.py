@@ -2,7 +2,6 @@ import io
 import json
 import os
 import re
-import secrets
 import time
 import wave
 from collections import deque
@@ -12,10 +11,9 @@ from typing import Annotated
 from urllib.request import urlopen
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPBearer
 from pydantic import ValidationError
 
 import providers
@@ -36,12 +34,6 @@ app = FastAPI(title="Baymax", description="Servicio auxiliar de interpretación 
 @app.middleware("http")
 async def check_upload(request: Request, call_next):
     if request.method == "POST" and request.url.path == "/voice/interpret":
-        configured = os.getenv("VOICE_ACCESS_TOKEN", "").strip()
-        if not configured:
-            return JSONResponse({"detail": "Configura el token de acceso del servicio."}, 503)
-        authorization = request.headers.get("Authorization", "")
-        if not secrets.compare_digest(authorization.encode(), f"Bearer {configured}".encode()):
-            return JSONResponse({"detail": "Token de acceso incorrecto."}, 401)
         length = request.headers.get("Content-Length", "")
         if not length.isascii() or not length.isdecimal() or len(length) > 8:
             return JSONResponse({"detail": "Falta un tamaño de solicitud válido."}, 411)
@@ -56,7 +48,7 @@ app.add_middleware(
         "VOICE_ALLOWED_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5500,http://127.0.0.1:5500"
     ).split(",") if x.strip()],
     allow_methods=["POST"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -112,7 +104,6 @@ def validate_audio(audio: UploadFile) -> bytes:
 @app.post(
     "/voice/interpret",
     response_model=Proposal,
-    dependencies=[Depends(HTTPBearer(auto_error=False))],
 )
 def interpret_voice(provider: Annotated[Provider, Form()], audio: Annotated[UploadFile, File()]) -> Proposal:
     try:

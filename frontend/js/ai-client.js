@@ -32,14 +32,13 @@ export async function encodeWav(blob) {
   return new Blob([bytes], {type: 'audio/wav'});
 }
 
-export async function interpretClip({url, provider, token, blob, signal}) {
+export async function interpretClip({url, provider, blob, signal}) {
   const wav = await encodeWav(blob);
   const body = new FormData();
   body.append('audio', wav, 'instruccion.wav');
   body.append('provider', provider);
   const response = await fetch(url, {
     method: 'POST', body, signal,
-    headers: {Authorization: `Bearer ${token}`},
   });
   const result = await response.json().catch(() => null);
   if (!response.ok) {

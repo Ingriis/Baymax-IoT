@@ -1,5 +1,4 @@
 import io
-import os
 import unittest
 import wave
 from types import SimpleNamespace
@@ -21,17 +20,16 @@ def wav_bytes(seconds=1):
 
 class VoiceTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {"VOICE_ACCESS_TOKEN": "test-token"}))
         self.enterContext(patch.object(main.providers, "required_settings", return_value=("test-key", "test-model")))
         self.enterContext(patch.object(main, "read_catalog", return_value={"1": "AVANZAR"}))
         self.provider = self.enterContext(patch.object(main.providers, "interpret"))
         self.client = self.enterContext(TestClient(main.app))
         main.attempts.clear()
 
-    def send(self, audio=None, token="test-token", provider="gemini", mime="audio/wav"):
+    def send(self, audio=None, provider="gemini", mime="audio/wav"):
         return self.client.post(
             "/voice/interpret",
-            headers={"Authorization": f"Bearer {token}", "Origin": "http://localhost:5500"},
+            headers={"Origin": "http://localhost:5500"},
             data={"provider": provider},
             files={"audio": ("test.wav", wav_bytes() if audio is None else audio, mime)},
         )
@@ -56,8 +54,7 @@ class VoiceTests(unittest.TestCase):
                 )
                 self.assertEqual(self.send().json(), Proposal.rejected(transcript).model_dump())
 
-    def test_rejects_unauthorized_invalid_and_overlong_audio(self):
-        self.assertEqual(self.send(token="incorrect").status_code, 401)
+    def test_rejects_invalid_and_overlong_audio(self):
         self.assertEqual(self.send(audio=b"not a wav").status_code, 422)
         self.assertEqual(self.send(audio=wav_bytes(9)).status_code, 422)
         self.assertEqual(self.send(mime="text/plain").status_code, 415)
