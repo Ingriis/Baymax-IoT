@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101b20">
   <meta name="baymax-voice-endpoint" content="">
   <title>Baymax</title>
-  <link rel="stylesheet" href="./css/styles.css?v=consola-1">
-  <script type="module" src="./js/app.js?v=consola-1"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=signal-1">
+  <script type="module" src="./js/app.js?v=signal-1"></script>
 </head>
 <body>
   <main class="app-shell">
@@ -18,11 +18,18 @@
         <button class="stop" id="stop" type="button">DETENER</button>
       </div>
     </header>
-    <section class="console" aria-label="Control por voz">
+    <section class="console" data-phase="idle" aria-label="Control por voz">
       <p class="state-line"><span id="mode">Local</span><span aria-hidden="true">·</span><span id="state">Desarmado</span></p>
+      <div class="signal" aria-hidden="true">
+        <div class="signal-orbit"></div>
+        <div class="signal-core">
+          <svg viewBox="0 0 112 46" fill="none">
+            <path d="M3 23h16l8-9 10 19 11-30 10 39 10-28 9 16 9-7h23"/>
+          </svg>
+        </div>
+      </div>
       <h2>«Oye Baymax»</h2>
       <p id="voice-status" role="status">Activa la escucha para comenzar.</p>
-      <p id="ai-status" class="feedback" role="status" hidden></p>
       <div id="result" class="result" hidden>
         <p id="transcript">—</p>
         <div class="actions" id="transcript-pages" hidden>
@@ -40,7 +47,6 @@
         <button class="quiet" id="cancel-interpretation" type="button" hidden>Cancelar</button>
       </div>
       <audio id="playback" controls hidden aria-label="Grabación de prueba"></audio>
-      <p id="control-status" class="feedback" role="status"></p>
     </section>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">

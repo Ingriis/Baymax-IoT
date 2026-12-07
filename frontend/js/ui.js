@@ -63,7 +63,10 @@ export function bindVoiceControls(createAudioManager, config) {
   const cancel = element('cancel-interpretation');
   const provider = element('provider');
   const token = element('access-token');
-  const aiStatus = element('ai-status');
+  function setFeedback(phase, message) {
+    status.textContent = message;
+    document.querySelector('.console').dataset.phase = phase;
+  }
   const unavailableMessage = 'El servicio de interpretación todavía no está configurado para este sitio.';
   if (!voiceEndpoint) {
     element('service-notice').textContent = unavailableMessage;
@@ -104,7 +107,7 @@ export function bindVoiceControls(createAudioManager, config) {
     onChange({armed, proposal, movement}, message) {
       element('state').textContent = movement ? 'CONFIRMADO' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
-      element('control-status').textContent = message;
+      if (!active && !pending) setFeedback(movement ? 'movement' : 'idle', message);
       if (!pending && !proposal && !movement) element('proposal').textContent = '—';
       syncInterpretationControls();
     },
@@ -115,7 +118,6 @@ export function bindVoiceControls(createAudioManager, config) {
     const canInterpret = voiceEndpoint && clip && token.value.trim();
     const busy = Boolean(pending || movement || stopping);
     toggle.hidden = recording || busy || Boolean(proposal);
-    status.hidden = Boolean(pending || proposal || movement);
     finish.hidden = !recording;
     interpret.hidden = !canInterpret || busy || recording || Boolean(proposal);
     cancel.hidden = !pending && !proposal;
@@ -123,7 +125,6 @@ export function bindVoiceControls(createAudioManager, config) {
     confirm.disabled = busy || (remoteEnabled && !transport.ready());
     playback.hidden = !audioUrl || recording || busy || Boolean(proposal);
     element('result').hidden = !proposal && !transcript.length;
-    aiStatus.hidden = !aiStatus.textContent || Boolean(proposal);
   }
 
   function clearResult() {
@@ -134,9 +135,9 @@ export function bindVoiceControls(createAudioManager, config) {
   function cancelInterpretation(message) {
     pending?.abort();
     pending = undefined;
-    command.invalidate(message);
+    command.invalidate(message ?? 'Propuesta descartada.');
     clearResult();
-    aiStatus.textContent = message;
+    if (message) setFeedback('idle', message);
     syncInterpretationControls();
   }
 
@@ -159,17 +160,16 @@ export function bindVoiceControls(createAudioManager, config) {
       toggle.textContent = active ? 'Desactivar escucha' : 'Activar escucha';
       toggle.setAttribute('aria-pressed', String(active));
       finish.disabled = state !== 'recording';
-      status.textContent = message;
-      status.dataset.state = state;
       if (state === 'recording') {
         clearClip();
-        cancelInterpretation('Grabando una nueva instrucción.');
+        cancelInterpretation();
       }
       if (state === 'error') {
         clearClip();
-        cancelInterpretation('La captura de voz falló.');
-        command.stop('Control desarmado por un fallo de captura.');
+        cancelInterpretation();
+        command.stop();
       }
+      setFeedback(state, message);
       syncInterpretationControls();
     },
     onClip(blob) {
@@ -179,15 +179,17 @@ export function bindVoiceControls(createAudioManager, config) {
       audioUrl = URL.createObjectURL(blob);
       playback.src = audioUrl;
       syncInterpretationControls();
-      if (voiceEndpoint && token.value.trim()) queueMicrotask(() => {
-        if (clip === blob) void interpretRecording();
+      queueMicrotask(() => {
+        if (clip !== blob) return;
+        if (voiceEndpoint && token.value.trim()) void interpretRecording();
+        else audio.stop(voiceEndpoint ? 'Grabación lista. Configura el token para interpretarla.' : unavailableMessage);
       });
     },
   });
 
   if (!audio.supported) {
     toggle.disabled = true;
-    status.textContent = 'El reconocimiento de voz requiere un navegador compatible y HTTPS o localhost.';
+    setFeedback('error', 'El reconocimiento de voz requiere un navegador compatible y HTTPS o localhost.');
   }
   toggle.addEventListener('click', () => {
     if (active) audio.stop();
@@ -293,7 +295,6 @@ export function bindVoiceControls(createAudioManager, config) {
     if (!command.confirm()) return;
     clearClip();
     element('proposal').textContent = 'Confirmada';
-    aiStatus.textContent = '';
     syncInterpretationControls();
   });
   async function interpretRecording() {
@@ -304,7 +305,7 @@ export function bindVoiceControls(createAudioManager, config) {
     const start = performance.now();
     pending = request;
     syncInterpretationControls();
-    aiStatus.textContent = 'Interpretando la grabación…';
+    setFeedback('interpreting', 'Interpretando la grabación…');
     const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
     try {
       const result = await interpretClip({
@@ -315,15 +316,15 @@ export function bindVoiceControls(createAudioManager, config) {
       showTranscript(result.transcripcion || 'Sin voz reconocida');
       if (command.offer(result)) {
         element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
-        aiStatus.textContent = '';
+        setFeedback('proposal', 'Revisa la propuesta y confirma.');
       } else {
         element('proposal').textContent = 'Orden rechazada';
-        aiStatus.textContent = 'La instrucción no produjo una propuesta válida.';
+        setFeedback('error', 'La instrucción no produjo una propuesta válida.');
       }
     } catch (error) {
       if (pending !== request) return;
       command.stop('Control desarmado por un fallo de interpretación.');
-      aiStatus.textContent = request.signal.aborted ? request.signal.reason.message : error.message;
+      setFeedback('error', request.signal.aborted ? request.signal.reason.message : error.message);
     } finally {
       clearTimeout(timeout);
       if (pending === request) {

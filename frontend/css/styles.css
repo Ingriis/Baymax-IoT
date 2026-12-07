@@ -120,3 +120,90 @@ dialog[open], #settings-general, #settings-connection { display: grid; gap: .55r
   #settings-connection .details { grid-template-columns: 1fr; grid-row: span 2; }
   #retry-iot { grid-column: 1; }
 }
+/* The signal uses the same color as the current voice state. */
+:root {
+  --base: #090f18;
+  --panel: #101e2c;
+  --line: #304a5d;
+  --ink: #eef9ff;
+  --muted: #a6c0d0;
+  --accent: #63f5ca;
+}
+body {
+  background:
+    radial-gradient(ellipse at 50% 58%, #173244 0%, #0b1723 37%, transparent 70%),
+    #090f18;
+}
+.app-shell { position: relative; }
+.app-header { padding-bottom: .55rem; border-bottom: 1px solid #39566a80; }
+.app-header h1 { font-weight: 850; letter-spacing: -.065em; }
+.app-header .quiet { color: var(--muted); }
+.console {
+  --signal: #66e8f6;
+  --signal-size: clamp(5.4rem, 21dvh, 12.5rem);
+  max-width: 38rem;
+}
+.console[data-phase="recording"], .console[data-phase="error"] { --signal: #ff827d; }
+.console[data-phase="interpreting"] { --signal: #bca5ff; }
+.console[data-phase="proposal"], .console[data-phase="movement"] { --signal: #63f5ca; }
+.signal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--signal-size);
+  aspect-ratio: 1;
+  color: var(--signal);
+  border: 1px solid color-mix(in srgb, var(--signal) 30%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--signal) 18%, transparent), transparent 68%);
+  box-shadow: 0 0 2.7rem color-mix(in srgb, var(--signal) 12%, transparent);
+}
+.signal-orbit {
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  background: conic-gradient(from 45deg, transparent 12%, var(--signal) 22%, transparent 23% 60%, var(--signal) 72%, transparent 73%);
+  mask-image: radial-gradient(transparent 67%, black 68% 70%, transparent 71%);
+  opacity: .75;
+}
+.signal-core {
+  position: absolute;
+  inset: 20%;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--signal) 45%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle at 48% 42%, #163747, #0a1622 80%);
+  box-shadow: inset 0 0 1.2rem color-mix(in srgb, var(--signal) 25%, transparent);
+}
+.signal svg { width: 80%; filter: drop-shadow(0 0 .35rem currentColor); }
+.signal path { stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+:is([data-phase="waiting"], [data-phase="interpreting"], [data-phase="starting"]) .signal-orbit { animation: orbit 5s linear infinite; }
+[data-phase="recording"] .signal-core { animation: pulse 1.15s ease-in-out infinite alternate; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes pulse { to { transform: scale(1.08); } }
+.state-line {
+  border: 1px solid #35536a;
+  border-radius: 2rem;
+  padding: .16rem .55rem;
+  background: #0b1725;
+}
+#voice-status { color: var(--signal); max-width: 32ch; min-height: 1.25em; }
+.result { border: 1px solid var(--line); border-radius: .7rem; padding-inline: .7rem; background: #0b1725; }
+.action {
+  background: var(--signal, var(--accent));
+  border-color: var(--signal, var(--accent));
+  box-shadow: 0 .2rem 1rem color-mix(in srgb, var(--signal, var(--accent)) 16%, transparent);
+}
+@media (max-height: 460px) {
+  .console { --signal-size: clamp(3.1rem, 15dvh, 4.65rem); }
+  .app-header { padding-bottom: .25rem; }
+}
+@media (min-width: 520px) and (max-height: 340px) {
+  .console { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 1.1rem; }
+  .signal { grid-column: 1; grid-row: 1 / span 6; }
+  .console > :not(.signal) { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signal-orbit, .signal-core { animation: none !important; }
+}

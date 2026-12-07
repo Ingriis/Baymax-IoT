@@ -52,11 +52,15 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip 
     };
     recognition.onerror = ({error}) => {
       if (session !== current || error === 'no-speech') return;
-      if (error === 'not-allowed' || error === 'service-not-allowed') {
-        fail('El navegador no concedió acceso al reconocimiento de voz.');
-      } else {
-        fail(`El reconocimiento de voz se interrumpió (${error}).`);
-      }
+      const messages = {
+        'not-allowed': 'El micrófono está bloqueado. Permítelo en el navegador y vuelve a activar la escucha.',
+        'service-not-allowed': 'El navegador bloqueó el servicio de reconocimiento de voz.',
+        'audio-capture': 'No hay un micrófono disponible. Conéctalo y vuelve a intentarlo.',
+        network: 'El servicio de reconocimiento de voz no responde. Revisa tu conexión.',
+        'language-not-supported': 'El navegador no admite el reconocimiento en español.',
+        aborted: 'La escucha se interrumpió. Puedes activarla de nuevo.',
+      };
+      fail(messages[error] ?? 'No se pudo continuar con el reconocimiento de voz.');
     };
     recognition.onend = () => {
       if (session !== current) return;
