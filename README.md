@@ -41,13 +41,13 @@ Un audio sintético en español de México con «Sube las horquillas» obtuvo HT
 
 ## Confirmación local
 
-Con la propuesta visible, pulsa **Armar simulación** y **Confirmar**. El código confirmado activa un pulso simulado de 500 a 1000 ms y se consume una sola vez. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, deja desmarcada la opción Habilitar REST.
+Con la propuesta visible, pulsa **Confirmar**. El código confirmado activa un pulso simulado de 500 a 1000 ms y se consume una sola vez. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, deja desmarcada la opción Habilitar REST.
 
 ## Prueba local de REST y WSS
 
 Con FastAPI activo, ejecuta `python dev_server.py` desde la raíz y abre [Baymax en localhost](http://127.0.0.1:8081/). La API de AWS acepta el origen de GitHub Pages, pero rechaza los orígenes de Live Server y localhost. El servidor de desarrollo escucha solo en loopback y reenvía las rutas necesarias para probar la integración. GitHub Pages usará REST y WSS directos cuando se publique.
 
-Con el hardware desconectado, marca **Habilitar REST**, espera API y WSS, arma y confirma una propuesta. Compara la aceptación HTTP con el evento `movement` en el cliente WSS. **DETENER** funciona sin IA. Si hay una escritura en curso, el control se desarma enseguida y la orden de parada queda priorizada tras esa petición o su timeout. Si se pierde la red, el evento o la parada pueden quedar sin confirmar.
+Con el hardware desconectado, marca **Habilitar REST**, espera API y WSS, confirma una propuesta. Compara la aceptación HTTP con el evento `movement` en el cliente WSS. **DETENER** funciona sin IA. Si hay una escritura en curso, el control se desarma enseguida y la orden de parada queda priorizada tras esa petición o su timeout. Si se pierde la red, el evento o la parada pueden quedar sin confirmar.
 
 La prueba con el cliente WSS independiente recibió `initial_state`, HTTP 201 al enviar una única orden DETENER y un evento `movement` coincidente con vehículo 1, ID 9 y código 9. Aún falta la matriz de pruebas con todas las órdenes por voz.
 
@@ -59,4 +59,4 @@ GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Je
 
 ## Uso sin desplazamiento
 
-Usa las pestañas de Control, Voz, IA, Propuesta y Conexión. **DETENER** permanece en el encabezado. Las transcripciones largas se leen por fragmentos; las pestañas también se pueden recorrer con las flechas del teclado.
+Baymax usa una pantalla. Configura el proveedor, token y modo en **Ajustes**. Con un token configurado, el clip se interpreta automáticamente al finalizar. Revisa el resultado y pulsa **Confirmar** para aplicar el comando propuesto en el modo visible. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
