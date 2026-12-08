@@ -141,7 +141,7 @@ export function bindVoiceControls(createAudioManager, config) {
     finish.hidden = !recording;
     interpret.hidden = !canInterpret || busy || recording || Boolean(proposal);
     cancel.hidden = !pending && !proposal;
-    confirm.hidden = !proposal;
+    confirm.hidden = !remoteEnabled || !proposal;
     confirm.disabled = busy || (remoteEnabled && !transport.ready());
     playback.hidden = !audioUrl || recording || busy || Boolean(proposal);
     element('result').hidden = !proposal && !transcript.length;
@@ -330,8 +330,7 @@ export function bindVoiceControls(createAudioManager, config) {
     cancelInterpretation('Propuesta o solicitud cancelada.');
     resumeListening('Propuesta cancelada.');
   });
-  confirm.addEventListener('click', () => {
-    if (confirm.disabled || confirm.hidden) return;
+  function applyProposal() {
     if (!command.snapshot().armed && !command.arm()) return;
     resumeAfterMovement = true;
     if (!command.confirm()) {
@@ -339,9 +338,14 @@ export function bindVoiceControls(createAudioManager, config) {
       return;
     }
     clearClip();
-    element('proposal').textContent = 'Confirmada';
+    element('proposal').textContent = remoteEnabled ? 'Confirmada' : 'Aplicada en modo local';
     syncInterpretationControls();
+  }
+
+  confirm.addEventListener('click', () => {
+    if (!confirm.disabled && !confirm.hidden) applyProposal();
   });
+
   async function interpretRecording() {
     if (interpret.hidden) return;
     if (active) audio.stop('Escucha pausada durante la interpretación.');
@@ -350,6 +354,7 @@ export function bindVoiceControls(createAudioManager, config) {
     const start = performance.now();
     pending = request;
     let rejected = false;
+    let applyLocally = false;
     syncInterpretationControls();
     setFeedback('interpreting', 'Interpretando la grabación…');
     const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
@@ -362,7 +367,8 @@ export function bindVoiceControls(createAudioManager, config) {
       showTranscript(result.transcripcion || 'Sin voz reconocida');
       if (command.offer(result)) {
         element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
-        setFeedback('proposal', 'Revisa la propuesta y confirma.');
+        applyLocally = !remoteEnabled;
+        if (!applyLocally) setFeedback('proposal', 'Revisa la propuesta y confirma.');
       } else {
         clearClip();
         clearResult();
@@ -384,6 +390,7 @@ export function bindVoiceControls(createAudioManager, config) {
         element('latency').textContent = `${Math.round(performance.now() - start)} ms`;
         pending = undefined;
         syncInterpretationControls();
+        if (applyLocally) applyProposal();
         if (rejected) resumeListening('No reconocí una orden válida.');
       }
     }

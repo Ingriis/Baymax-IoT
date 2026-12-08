@@ -4,7 +4,7 @@ Proyecto independiente para interpretar instrucciones de voz en español, mostra
 
 ## Arranque local
 
-Abre `frontend/index.html` con Live Server o ejecuta `python dev_server.py` desde la raíz y visita `http://127.0.0.1:8081/`. La interfaz abre en modo local y desarmado. Pulsa Activar escucha, di «Oye Baymax», espera el aviso y pronuncia una orden. Finaliza manualmente o espera el límite de ocho segundos. El navegador puede usar un servicio remoto para reconocer la frase de activación. El clip grabado se puede reproducir en la página o enviar al proveedor con Interpretar. El resultado de IA es una propuesta. En modo local puedes armar la simulación, confirmar la propuesta dentro de 20 segundos o cancelarla.
+Abre `frontend/index.html` con Live Server o ejecuta `python dev_server.py` desde la raíz y visita `http://127.0.0.1:8081/`. La interfaz abre en modo local y desarmado. Pulsa Activar escucha, di «Oye Baymax», espera el aviso y pronuncia una orden. Finaliza manualmente o espera el límite de ocho segundos. El navegador puede usar un servicio remoto para reconocer la frase de activación. El clip grabado se puede reproducir en la página o enviar al proveedor con Interpretar. El resultado de IA es una propuesta. En modo local las órdenes válidas se simulan directamente por voz. En REST cada propuesta requiere Confirmar.
 
 Para iniciar el servicio auxiliar en PowerShell, ejecuta desde la raíz:
 
@@ -41,7 +41,7 @@ Un audio sintético en español de México con «Sube las horquillas» obtuvo HT
 
 ## Confirmación local
 
-Con la propuesta visible, pulsa **Confirmar**. El código confirmado activa un pulso simulado de 500 a 1000 ms y se consume una sola vez. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, deja desmarcada la opción Habilitar REST.
+En modo local, una orden válida precedida por «Oye Baymax» activa un pulso simulado de 500 a 1000 ms. En modo REST, pulsa **Confirmar** con la propuesta visible. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, deja desmarcada la opción Habilitar REST.
 
 ## Prueba local de REST y WSS
 
@@ -59,10 +59,10 @@ GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Je
 
 ## Uso sin desplazamiento
 
-Baymax usa una pantalla. Configura el proveedor y modo en **Ajustes**. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. Revisa el resultado y pulsa **Confirmar** para aplicar el comando propuesto en el modo visible. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
+Baymax usa una pantalla. Configura el proveedor y modo en **Ajustes**. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. El modo Local aplica la propuesta directamente en la simulación. El modo REST requiere pulsar **Confirmar**. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
 
 La página publicada usa el servicio HTTPS en EC2 mediante la ruta `/baymax/voice/interpret`. Caddy quita el prefijo `/baymax` y reenvía la solicitud al FastAPI de Baymax en el puerto local 8001.
 
 ## Escucha continua
 
-Puedes decir «Oye Baymax, sube las horquillas» seguido. El navegador reconoce la frase de activación y envía la transcripción de la instrucción. Si dices solo «Oye Baymax», se conserva el flujo de grabación de audio. Tras confirmar y terminar el movimiento, cancelar o rechazar una propuesta, Baymax vuelve a esperar la frase de activación sin tocar otro botón. DETENER o Desactivar escucha cierran la sesión. La frase seguida requiere actualizar el backend de EC2 a la misma versión del frontend.
+Puedes decir «Oye Baymax, sube las horquillas» seguido. El navegador reconoce la frase de activación y envía la transcripción de la instrucción. Si dices solo «Oye Baymax», se conserva el flujo de grabación de audio. Tras terminar un pulso local o confirmado por REST, cancelar o rechazar una propuesta, Baymax vuelve a esperar la frase de activación sin tocar otro botón. DETENER o Desactivar escucha cierran la sesión. La frase seguida requiere actualizar el backend de EC2 a la misma versión del frontend.
