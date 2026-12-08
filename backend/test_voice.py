@@ -59,6 +59,33 @@ class VoiceTests(unittest.TestCase):
         self.assertIsNone(self.provider.call_args.args[2])
         self.assertEqual(self.provider.call_args.kwargs["transcript"], "Sube las horquillas")
 
+    def test_two_actions_are_validated_in_spoken_order(self):
+        self.enterContext(patch.object(main, "read_catalog", return_value={
+            "5": "SUBIR_HORQUILLAS", "1": "AVANZAR",
+        }))
+        self.provider.side_effect = [
+            Proposal(valido=True, transcripcion="sube las horquillas", codigo="5", duracion_ms=600),
+            Proposal(valido=True, transcripcion="avanza", codigo="1", duracion_ms=500),
+        ]
+        result = self.client.post("/voice/interpret", files={
+            "provider": (None, "groq"), "transcript": (None, "sube las horquillas y avanza"),
+        })
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([item["codigo"] for item in result.json()["acciones"]], ["5", "1"])
+        self.assertEqual([call.kwargs["transcript"] for call in self.provider.call_args_list],
+                         ["sube las horquillas", "avanza"])
+
+    def test_sequence_is_rejected_as_a_whole_if_second_action_is_invalid(self):
+        self.provider.side_effect = [
+            Proposal(valido=True, transcripcion="avanza", codigo="1", duracion_ms=500),
+            Proposal.rejected("salta"),
+        ]
+        result = self.client.post("/voice/interpret", files={
+            "provider": (None, "groq"), "transcript": (None, "avanza y salta"),
+        })
+        self.assertFalse(result.json()["valido"])
+        self.assertNotIn("acciones", result.json())
+
     def test_rejects_unknown_codes_negation_and_multiple_orders(self):
         for code, transcript in [("99", "Avanza"), ("1", "No avances"), ("1", "Avanza y gira")]:
             with self.subTest(code=code, transcript=transcript):

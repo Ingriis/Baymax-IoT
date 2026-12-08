@@ -44,8 +44,7 @@ export async function interpretClip({url, provider, blob, transcript, signal}) {
   if (!response.ok) {
     throw new Error(typeof result?.detail === 'string' ? result.detail : `Error HTTP ${response.status}.`);
   }
-  if (typeof result?.valido !== 'boolean' || typeof result.transcripcion !== 'string'
-      || (result.valido && (typeof result.codigo !== 'string' || !Number.isInteger(result.duracion_ms)))) {
+  if (typeof result?.valido !== 'boolean' || typeof result.transcripcion !== 'string') {
     throw new Error('La respuesta de interpretación es inválida.');
   }
   return result;

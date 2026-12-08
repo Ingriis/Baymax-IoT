@@ -66,3 +66,5 @@ La página publicada usa el servicio HTTPS en EC2 mediante la ruta `/baymax/voic
 ## Escucha continua
 
 Puedes decir «Oye Baymax, sube las horquillas» seguido. El navegador reconoce la frase de activación y envía la transcripción de la instrucción. Si dices solo «Oye Baymax», se conserva el flujo de grabación de audio. Tras terminar un pulso local o REST, cancelar o rechazar una solicitud, Baymax vuelve a esperar la frase de activación sin tocar otro botón. DETENER o Desactivar escucha cierran la sesión. La frase seguida requiere actualizar el backend de EC2 a la misma versión del frontend.
+
+Se admiten hasta dos acciones separadas por «y» o «luego» en la misma frase. Se valida la secuencia completa antes de iniciar y se ejecuta una acción a la vez, con DETENER entre pulsos REST. Una orden inválida anula toda la secuencia. DETENER descarta las acciones pendientes.

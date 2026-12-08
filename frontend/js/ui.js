@@ -1,5 +1,5 @@
-import { interpretClip } from './ai-client.js?v=conversacion-1';
-import { createCommandController } from './command-controller.js?v=voz-rest-1';
+import { interpretClip } from './ai-client.js?v=secuencia-1';
+import { createCommandController, isProposal } from './command-controller.js?v=secuencia-1';
 import { createApiClient } from './api-client.js';
 import { createWsClient } from './ws-client.js';
 
@@ -64,6 +64,7 @@ export function bindVoiceControls(createAudioManager, config) {
   let sessionEnabled = false;
   let resumeAfterMovement = false;
   let hadProposal = false;
+  let remainingActions = [];
   let resumeNotice;
   let spokenText;
   let recording = false;
@@ -114,6 +115,7 @@ export function bindVoiceControls(createAudioManager, config) {
       if (fault) {
         sessionEnabled = false;
         resumeAfterMovement = false;
+        remainingActions = [];
       }
       element('state').textContent = movement ? 'Orden activa' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
@@ -125,10 +127,23 @@ export function bindVoiceControls(createAudioManager, config) {
       if (leftProposal && !movement && !stopping && !resumeAfterMovement) resumeListening();
       if (resumeAfterMovement && !movement && !proposal && !stopping) {
         resumeAfterMovement = false;
-        resumeListening();
+        queueMicrotask(continueSequence);
       }
     },
   });
+
+  function continueSequence() {
+    if (!sessionEnabled) return;
+    if (!remainingActions.length) {
+      resumeListening();
+      return;
+    }
+    if (!command.offer(remainingActions.shift())) {
+      stopControl('Secuencia cancelada. El comando ya no está disponible.');
+      return;
+    }
+    applyProposal();
+  }
 
   function resumeListening(notice) {
     queueMicrotask(() => {
@@ -289,6 +304,7 @@ export function bindVoiceControls(createAudioManager, config) {
   function stopControl(message, forceRemote = false) {
     sessionEnabled = false;
     resumeAfterMovement = false;
+    remainingActions = [];
     resumeNotice = undefined;
     if (active) audio.stop();
     clearClip();
@@ -366,6 +382,7 @@ export function bindVoiceControls(createAudioManager, config) {
     resumeAfterMovement = true;
     if (!command.confirm()) {
       resumeAfterMovement = false;
+      remainingActions = [];
       return;
     }
     clearClip();
@@ -384,7 +401,7 @@ export function bindVoiceControls(createAudioManager, config) {
     let applyOrder = false;
     syncInterpretationControls();
     setFeedback('interpreting', 'Interpretando la grabación…');
-    const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
+    const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 55000);
     try {
       const result = await interpretClip({
         url: voiceEndpoint, provider: provider.value,
@@ -392,8 +409,14 @@ export function bindVoiceControls(createAudioManager, config) {
       });
       if (pending !== request) return;
       showTranscript(result.transcripcion || 'Sin voz reconocida');
-      if (command.offer(result)) {
-        element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
+      const actions = result.valido ? (result.acciones ?? [result]) : [];
+      const allowed = Array.isArray(actions) && actions.length >= 1 && actions.length <= 2 &&
+        actions.every(action => isProposal(action) && (!remoteEnabled || transport.find(action.codigo))) &&
+        (actions.length === 1 || actions.every(action => remoteEnabled
+          ? transport.find(action.codigo)?.name !== 'DETENER' : action.codigo !== '9'));
+      if (allowed && command.offer(actions[0])) {
+        remainingActions = actions.slice(1);
+        element('proposal').textContent = `Código ${actions.map(action => action.codigo).join(' → ')}`;
         applyOrder = true;
       } else {
         clearClip();

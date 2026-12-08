@@ -1,5 +1,5 @@
 const LOCAL_STOP = '9';
-const isProposal = result => result?.valido === true &&
+export const isProposal = result => result?.valido === true &&
   typeof result.codigo === 'string' && /^[0-9]+$/.test(result.codigo) &&
   typeof result.transcripcion === 'string' && Boolean(result.transcripcion.trim()) &&
   Number.isInteger(result.duracion_ms) && result.duracion_ms >= 500 && result.duracion_ms <= 1000;

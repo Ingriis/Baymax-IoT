@@ -17,13 +17,15 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 import providers
-from schemas import Proposal, Provider
+from schemas import Proposal, Provider, SequenceProposal
 
 load_dotenv(Path(__file__).with_name(".env"))
 
 MAX_AUDIO_BYTES = 2_000_000
 SAMPLE_RATE = 16000
 CATALOG_URL = "https://vehiculo-iot-ingrid.duckdns.org/vehicles/1/commands"
+NEGATION = re.compile(r"\b(no|nunca|jamás|tampoco)\b", re.IGNORECASE)
+SEQUENCE_SEPARATOR = re.compile(r"\s+(?:y(?:\s+(?:luego|despu[eé]s))?|luego|despu[eé]s)\s+", re.IGNORECASE)
 REJECT_TRANSCRIPT = re.compile(r"\b(no|nunca|jamás|tampoco|y|luego|después|además)\b", re.IGNORECASE)
 attempts = deque()
 rate_lock = Lock()
@@ -103,18 +105,18 @@ def validate_audio(audio: UploadFile) -> bytes:
 
 @app.post(
     "/voice/interpret",
-    response_model=Proposal,
+    response_model=Proposal | SequenceProposal,
 )
 def interpret_voice(
     provider: Annotated[Provider, Form()],
     audio: Annotated[UploadFile | None, File()] = None,
     transcript: Annotated[str | None, Form(max_length=1000)] = None,
-) -> Proposal:
+) -> Proposal | SequenceProposal:
     if (audio is None) == (transcript is None):
         raise HTTPException(422, "Envía audio o la transcripción de una instrucción.")
     if transcript is not None:
         transcript = transcript.strip()
-        if not transcript or REJECT_TRANSCRIPT.search(transcript):
+        if not transcript or NEGATION.search(transcript):
             return Proposal.rejected(transcript)
     try:
         settings = providers.required_settings(provider)
@@ -123,8 +125,34 @@ def interpret_voice(
     reserve_request()
     wav = validate_audio(audio) if audio is not None else None
     catalog = read_catalog()
+    catalog_json = json.dumps(catalog, ensure_ascii=False)
+
+    def interpret_text(text):
+        return providers.interpret(provider, settings, None, catalog_json, transcript=text)
+
+    def is_allowed(proposal):
+        return (
+            proposal.valido and proposal.transcripcion.strip()
+            and not REJECT_TRANSCRIPT.search(proposal.transcripcion)
+            and proposal.codigo in catalog and proposal.duracion_ms >= 500
+        )
+
     try:
-        proposal = providers.interpret(provider, settings, wav, json.dumps(catalog, ensure_ascii=False), transcript=transcript)
+        proposal = None
+        if transcript is None:
+            proposal = providers.interpret(provider, settings, wav, catalog_json)
+            transcript = proposal.transcripcion.strip()
+        if not transcript or NEGATION.search(transcript):
+            return Proposal.rejected(transcript)
+        parts = [part.strip(" ,.;") for part in SEQUENCE_SEPARATOR.split(transcript)]
+        if len(parts) > 2 or any(not part or REJECT_TRANSCRIPT.search(part) for part in parts):
+            return Proposal.rejected(transcript)
+        if len(parts) == 2:
+            actions = [interpret_text(part) for part in parts]
+            if not all(is_allowed(action) and catalog.get(action.codigo) != "DETENER" for action in actions):
+                return Proposal.rejected(transcript)
+            return SequenceProposal(valido=True, transcripcion=transcript, acciones=actions)
+        proposal = proposal if proposal is not None else interpret_text(transcript)
     except ValidationError:
         raise HTTPException(502, "El proveedor devolvió una propuesta inválida.") from None
     except Exception as exc:
@@ -138,8 +166,4 @@ def interpret_voice(
         if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower():
             raise HTTPException(504, "El proveedor tardó demasiado en responder.") from None
         raise HTTPException(502, "No se pudo interpretar el audio con el proveedor.") from None
-    transcript = proposal.transcripcion.strip()
-    if (not proposal.valido or not transcript or REJECT_TRANSCRIPT.search(transcript)
-            or proposal.codigo not in catalog or proposal.duracion_ms < 500):
-        return Proposal.rejected(transcript)
-    return proposal
+    return proposal if is_allowed(proposal) else Proposal.rejected(transcript)

@@ -52,7 +52,7 @@ class DevHandler(SimpleHTTPRequestHandler):
                 self.send_error(403)
                 return
             target = VOICE
-            limit, timeout = 2065536, 31
+            limit, timeout = 2065536, 54
         else:
             self.send_error(404)
             return

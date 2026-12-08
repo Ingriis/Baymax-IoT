@@ -15,3 +15,11 @@ class Proposal(BaseModel):
     @classmethod
     def rejected(cls, transcript: str) -> "Proposal":
         return cls(valido=False, transcripcion=transcript, codigo=None, duracion_ms=0)
+
+
+class SequenceProposal(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    valido: Literal[True]
+    transcripcion: str = Field(max_length=1000)
+    acciones: list[Proposal] = Field(min_length=2, max_length=2)
