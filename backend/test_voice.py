@@ -46,6 +46,19 @@ class VoiceTests(unittest.TestCase):
                 self.assertEqual(self.provider.call_args.args[0], provider)
                 self.assertEqual(result.headers["access-control-allow-origin"], "http://localhost:5500")
 
+    def test_accepts_browser_transcript_without_audio(self):
+        self.provider.return_value = Proposal(
+            valido=True, transcripcion="Sube las horquillas", codigo="1", duracion_ms=725
+        )
+        response = self.client.post("/voice/interpret", files={
+            "provider": (None, "groq"),
+            "transcript": (None, "Sube las horquillas"),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["codigo"], "1")
+        self.assertIsNone(self.provider.call_args.args[2])
+        self.assertEqual(self.provider.call_args.kwargs["transcript"], "Sube las horquillas")
+
     def test_rejects_unknown_codes_negation_and_multiple_orders(self):
         for code, transcript in [("99", "Avanza"), ("1", "No avances"), ("1", "Avanza y gira")]:
             with self.subTest(code=code, transcript=transcript):

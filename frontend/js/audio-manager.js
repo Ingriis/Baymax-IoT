@@ -5,7 +5,7 @@ export function isWakePhrase(text, wakePhrase) {
   return normalize(text) === normalize(wakePhrase);
 }
 
-export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip }) {
+export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip, onText }) {
   const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
   const supported = Boolean(globalThis.isSecureContext && Recognition &&
     globalThis.MediaRecorder && navigator.mediaDevices?.getUserMedia);
@@ -35,16 +35,22 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip 
     recognition.lang = 'es-MX';
     recognition.continuous = true;
     recognition.interimResults = false;
-    let woke = false;
+    let instruction;
     recognition.onstart = () => {
       if (session === current) onState('waiting', `Di «${wakePhrase}».`);
     };
     recognition.onresult = event => {
-      if (session !== current || woke) return;
+      if (session !== current || instruction !== undefined) return;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        if (result.isFinal && isWakePhrase(result[0].transcript, wakePhrase)) {
-          woke = true;
+        if (!result.isFinal) continue;
+        const source = result[0].transcript;
+        const words = [...source.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
+        const keyword = normalize(wakePhrase).split(' ');
+        if (words.length < keyword.length || !keyword.every((word, index) => normalize(words[index][0]) === word)) continue;
+        const nextWord = words[keyword.length];
+        if (!nextWord || onText) {
+          instruction = nextWord ? source.slice(nextWord.index).trim() : '';
           recognition.stop();
           return;
         }
@@ -65,7 +71,8 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip 
     recognition.onend = () => {
       if (session !== current) return;
       current.recognition = undefined;
-      if (woke) void record(current);
+      if (instruction) onText(instruction);
+      else if (instruction === '') void record(current);
       else current.restart = setTimeout(() => listen(current), 350);
     };
     try {

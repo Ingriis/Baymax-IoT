@@ -1,4 +1,4 @@
-import { interpretClip } from './ai-client.js?v=sin-token';
+import { interpretClip } from './ai-client.js?v=conversacion-1';
 import { createCommandController } from './command-controller.js';
 import { createApiClient } from './api-client.js';
 import { createWsClient } from './ws-client.js';
@@ -58,6 +58,11 @@ export function bindVoiceControls(createAudioManager, config) {
   const status = element('voice-status');
   const playback = element('playback');
   let active = false;
+  let sessionEnabled = false;
+  let resumeAfterMovement = false;
+  let hadProposal = false;
+  let resumeNotice;
+  let spokenText;
   let recording = false;
   const interpret = element('interpret');
   const cancel = element('cancel-interpretation');
@@ -103,18 +108,34 @@ export function bindVoiceControls(createAudioManager, config) {
   nextPage.addEventListener('click', () => { transcriptPage++; paintTranscript(); });
   const command = createCommandController({
     proposalTtlMs,
-    onChange({armed, proposal, movement}, message) {
+    onChange({armed, proposal, movement, stopping}, message) {
       element('state').textContent = movement ? 'CONFIRMADO' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
       if (!active && !pending) setFeedback(movement ? 'movement' : 'idle', message);
       if (!pending && !proposal && !movement) element('proposal').textContent = '—';
+      const leftProposal = hadProposal && !proposal;
+      hadProposal = Boolean(proposal);
       syncInterpretationControls();
+      if (leftProposal && !movement && !stopping && !resumeAfterMovement) resumeListening();
+      if (resumeAfterMovement && !movement && !proposal && !stopping) {
+        resumeAfterMovement = false;
+        resumeListening();
+      }
     },
   });
 
+  function resumeListening(notice) {
+    queueMicrotask(() => {
+      const {proposal, movement, stopping} = command.snapshot();
+      if (!sessionEnabled || active || pending || proposal || movement || stopping || document.hidden) return;
+      resumeNotice = notice;
+      audio.start();
+    });
+  }
+
   function syncInterpretationControls() {
     const {proposal, movement, stopping} = command.snapshot();
-    const canInterpret = voiceEndpoint && clip;
+    const canInterpret = voiceEndpoint && (clip || spokenText);
     const busy = Boolean(pending || movement || stopping);
     toggle.hidden = recording || busy || Boolean(proposal);
     finish.hidden = !recording;
@@ -148,6 +169,7 @@ export function bindVoiceControls(createAudioManager, config) {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = undefined;
     clip = undefined;
+    spokenText = undefined;
   }
 
   const audio = createAudioManager({
@@ -164,13 +186,23 @@ export function bindVoiceControls(createAudioManager, config) {
         cancelInterpretation();
       }
       if (state === 'error') {
+        sessionEnabled = false;
+        resumeNotice = undefined;
         clearClip();
         cancelInterpretation();
         command.stop();
       }
-      setFeedback(state, message);
+      setFeedback(state, state === 'waiting' && resumeNotice ? `${resumeNotice} ${message}` : message);
+      if (state === 'waiting') resumeNotice = undefined;
       syncInterpretationControls();
     },
+    onText: voiceEndpoint ? text => {
+      clearClip();
+      cancelInterpretation();
+      spokenText = text;
+      syncInterpretationControls();
+      void interpretRecording();
+    } : undefined,
     onClip(blob) {
       clearClip();
       clip = blob;
@@ -192,8 +224,10 @@ export function bindVoiceControls(createAudioManager, config) {
   }
   toggle.addEventListener('click', () => {
     if (active) {
+      sessionEnabled = false;
       audio.stop();
     } else {
+      sessionEnabled = true;
       clearClip();
       cancelInterpretation();
       audio.start();
@@ -229,6 +263,9 @@ export function bindVoiceControls(createAudioManager, config) {
     cancelInterpretation(clip ? 'Grabación lista para interpretar.' : 'Graba una instrucción para comenzar.');
   });
   function stopControl(message, forceRemote = false) {
+    sessionEnabled = false;
+    resumeAfterMovement = false;
+    resumeNotice = undefined;
     if (active) audio.stop();
     clearClip();
     cancelInterpretation(message);
@@ -291,11 +328,16 @@ export function bindVoiceControls(createAudioManager, config) {
   cancel.addEventListener('click', () => {
     clearClip();
     cancelInterpretation('Propuesta o solicitud cancelada.');
+    resumeListening('Propuesta cancelada.');
   });
   confirm.addEventListener('click', () => {
     if (confirm.disabled || confirm.hidden) return;
     if (!command.snapshot().armed && !command.arm()) return;
-    if (!command.confirm()) return;
+    resumeAfterMovement = true;
+    if (!command.confirm()) {
+      resumeAfterMovement = false;
+      return;
+    }
     clearClip();
     element('proposal').textContent = 'Confirmada';
     syncInterpretationControls();
@@ -307,13 +349,14 @@ export function bindVoiceControls(createAudioManager, config) {
     const request = new AbortController();
     const start = performance.now();
     pending = request;
+    let rejected = false;
     syncInterpretationControls();
     setFeedback('interpreting', 'Interpretando la grabación…');
     const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
     try {
       const result = await interpretClip({
         url: voiceEndpoint, provider: provider.value,
-        blob: clip, signal: request.signal,
+        blob: clip, transcript: spokenText, signal: request.signal,
       });
       if (pending !== request) return;
       showTranscript(result.transcripcion || 'Sin voz reconocida');
@@ -323,6 +366,7 @@ export function bindVoiceControls(createAudioManager, config) {
       } else {
         clearClip();
         clearResult();
+        rejected = true;
         toggle.textContent = 'Volver a intentar';
         setFeedback('error', 'No reconocí una orden válida. Prueba con una instrucción corta.');
       }
@@ -330,6 +374,7 @@ export function bindVoiceControls(createAudioManager, config) {
       if (pending !== request) return;
       clearClip();
       clearResult();
+      sessionEnabled = false;
       command.stop('Control desarmado por un fallo de interpretación.');
       toggle.textContent = 'Volver a intentar';
       setFeedback('error', request.signal.aborted ? request.signal.reason.message : error.message);
@@ -339,6 +384,7 @@ export function bindVoiceControls(createAudioManager, config) {
         element('latency').textContent = `${Math.round(performance.now() - start)} ms`;
         pending = undefined;
         syncInterpretationControls();
+        if (rejected) resumeListening('No reconocí una orden válida.');
       }
     }
   }

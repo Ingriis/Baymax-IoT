@@ -24,7 +24,7 @@ def required_settings(provider):
     return values
 
 
-def interpret(provider, settings, wav, catalog):
+def interpret(provider, settings, wav, catalog, transcript=None):
     key, model = settings
     instruction = INSTRUCTION + "\nCatálogo activo:\n" + catalog
     if provider == "gemini":
@@ -34,23 +34,26 @@ def interpret(provider, settings, wav, catalog):
         with genai.Client(api_key=key, http_options=types.HttpOptions(timeout=12000)) as client:
             response = client.models.generate_content(
                 model=model,
-                contents=[instruction, types.Part.from_bytes(data=wav, mime_type="audio/wav")],
+                contents=[instruction, transcript if transcript is not None else
+                          types.Part.from_bytes(data=wav, mime_type="audio/wav")],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     response_json_schema=Proposal.model_json_schema(),
                 ),
             )
-        return Proposal.model_validate_json(response.text or "")
+        proposal = Proposal.model_validate_json(response.text or "")
+        return proposal if transcript is None else proposal.model_copy(update={"transcripcion": transcript})
 
     from groq import Groq
 
     with Groq(api_key=key, timeout=10, max_retries=0) as client:
-        transcript = client.audio.transcriptions.create(
-            file=("instruccion.wav", wav),
-            model=os.getenv("GROQ_STT_MODEL") or "whisper-large-v3-turbo",
-            language="es",
-            response_format="json",
-        ).text.strip()
+        if transcript is None:
+            transcript = client.audio.transcriptions.create(
+                file=("instruccion.wav", wav),
+                model=os.getenv("GROQ_STT_MODEL") or "whisper-large-v3-turbo",
+                language="es",
+                response_format="json",
+            ).text.strip()
         if not transcript:
             return Proposal.rejected("")
         response = client.chat.completions.create(

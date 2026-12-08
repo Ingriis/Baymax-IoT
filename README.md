@@ -62,3 +62,7 @@ GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Je
 Baymax usa una pantalla. Configura el proveedor y modo en **Ajustes**. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. Revisa el resultado y pulsa **Confirmar** para aplicar el comando propuesto en el modo visible. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
 
 La página publicada usa el servicio HTTPS en EC2 mediante la ruta `/baymax/voice/interpret`. Caddy quita el prefijo `/baymax` y reenvía la solicitud al FastAPI de Baymax en el puerto local 8001.
+
+## Escucha continua
+
+Puedes decir «Oye Baymax, sube las horquillas» seguido. El navegador reconoce la frase de activación y envía la transcripción de la instrucción. Si dices solo «Oye Baymax», se conserva el flujo de grabación de audio. Tras confirmar y terminar el movimiento, cancelar o rechazar una propuesta, Baymax vuelve a esperar la frase de activación sin tocar otro botón. DETENER o Desactivar escucha cierran la sesión. La frase seguida requiere actualizar el backend de EC2 a la misma versión del frontend.

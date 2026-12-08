@@ -32,10 +32,10 @@ export async function encodeWav(blob) {
   return new Blob([bytes], {type: 'audio/wav'});
 }
 
-export async function interpretClip({url, provider, blob, signal}) {
-  const wav = await encodeWav(blob);
+export async function interpretClip({url, provider, blob, transcript, signal}) {
   const body = new FormData();
-  body.append('audio', wav, 'instruccion.wav');
+  if (transcript) body.append('transcript', transcript);
+  else body.append('audio', await encodeWav(blob), 'instruccion.wav');
   body.append('provider', provider);
   const response = await fetch(url, {
     method: 'POST', body, signal,

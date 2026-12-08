@@ -105,16 +105,26 @@ def validate_audio(audio: UploadFile) -> bytes:
     "/voice/interpret",
     response_model=Proposal,
 )
-def interpret_voice(provider: Annotated[Provider, Form()], audio: Annotated[UploadFile, File()]) -> Proposal:
+def interpret_voice(
+    provider: Annotated[Provider, Form()],
+    audio: Annotated[UploadFile | None, File()] = None,
+    transcript: Annotated[str | None, Form(max_length=1000)] = None,
+) -> Proposal:
+    if (audio is None) == (transcript is None):
+        raise HTTPException(422, "Envía audio o la transcripción de una instrucción.")
+    if transcript is not None:
+        transcript = transcript.strip()
+        if not transcript or REJECT_TRANSCRIPT.search(transcript):
+            return Proposal.rejected(transcript)
     try:
         settings = providers.required_settings(provider)
     except LookupError as exc:
         raise HTTPException(503, str(exc)) from None
     reserve_request()
-    wav = validate_audio(audio)
+    wav = validate_audio(audio) if audio is not None else None
     catalog = read_catalog()
     try:
-        proposal = providers.interpret(provider, settings, wav, json.dumps(catalog, ensure_ascii=False))
+        proposal = providers.interpret(provider, settings, wav, json.dumps(catalog, ensure_ascii=False), transcript=transcript)
     except ValidationError:
         raise HTTPException(502, "El proveedor devolvió una propuesta inválida.") from None
     except Exception as exc:
