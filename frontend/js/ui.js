@@ -1,5 +1,5 @@
 import { interpretClip } from './ai-client.js?v=conversacion-1';
-import { createCommandController } from './command-controller.js';
+import { createCommandController } from './command-controller.js?v=voz-rest-1';
 import { createApiClient } from './api-client.js';
 import { createWsClient } from './ws-client.js';
 
@@ -14,6 +14,7 @@ export function bindVoiceControls(createAudioManager, config) {
   const {wakePhrase, maxDurationMs, voiceEndpoint, proposalTtlMs} = config;
   const api = createApiClient(config);
   const remoteMode = element('remote-mode');
+  remoteMode.checked = false;
   const retry = element('retry-iot');
   let remoteEnabled = false;
   let connected = false;
@@ -79,7 +80,6 @@ export function bindVoiceControls(createAudioManager, config) {
   let audioUrl;
   let clip;
   let pending;
-  const confirm = element('confirm');
   const transcriptPages = element('transcript-pages');
   const prevPage = element('transcript-prev');
   const nextPage = element('transcript-next');
@@ -108,10 +108,14 @@ export function bindVoiceControls(createAudioManager, config) {
   nextPage.addEventListener('click', () => { transcriptPage++; paintTranscript(); });
   const command = createCommandController({
     proposalTtlMs,
-    onChange({armed, proposal, movement, stopping}, message) {
-      element('state').textContent = movement ? 'CONFIRMADO' : armed ? 'Armado' : 'Desarmado';
+    onChange({armed, proposal, movement, stopping}, message, {fault} = {}) {
+      if (fault) {
+        sessionEnabled = false;
+        resumeAfterMovement = false;
+      }
+      element('state').textContent = movement ? 'Orden activa' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
-      if (!active && !pending) setFeedback(movement ? 'movement' : 'idle', message);
+      if (!active && !pending) setFeedback(fault ? 'error' : movement ? 'movement' : 'idle', message);
       if (!pending && !proposal && !movement) element('proposal').textContent = '—';
       const leftProposal = hadProposal && !proposal;
       hadProposal = Boolean(proposal);
@@ -141,8 +145,6 @@ export function bindVoiceControls(createAudioManager, config) {
     finish.hidden = !recording;
     interpret.hidden = !canInterpret || busy || recording || Boolean(proposal);
     cancel.hidden = !pending && !proposal;
-    confirm.hidden = !remoteEnabled || !proposal;
-    confirm.disabled = busy || (remoteEnabled && !transport.ready());
     playback.hidden = !audioUrl || recording || busy || Boolean(proposal);
     element('result').hidden = !proposal && !transcript.length;
   }
@@ -227,6 +229,10 @@ export function bindVoiceControls(createAudioManager, config) {
       sessionEnabled = false;
       audio.stop();
     } else {
+      if (remoteEnabled && !transport.ready()) {
+        setFeedback('error', 'REST aún no está listo. Verifica la API y WSS en Ajustes.');
+        return;
+      }
       sessionEnabled = true;
       clearClip();
       cancelInterpretation();
@@ -331,6 +337,11 @@ export function bindVoiceControls(createAudioManager, config) {
     resumeListening('Propuesta cancelada.');
   });
   function applyProposal() {
+    if (!sessionEnabled) return;
+    if (remoteEnabled && !transport.ready()) {
+      stopControl('Se perdió la conexión REST o WSS. Activa la escucha cuando se recupere.');
+      return;
+    }
     if (!command.snapshot().armed && !command.arm()) return;
     resumeAfterMovement = true;
     if (!command.confirm()) {
@@ -338,13 +349,9 @@ export function bindVoiceControls(createAudioManager, config) {
       return;
     }
     clearClip();
-    element('proposal').textContent = remoteEnabled ? 'Confirmada' : 'Aplicada en modo local';
+    element('proposal').textContent = remoteEnabled ? 'Orden enviada a la API' : 'Aplicada en modo local';
     syncInterpretationControls();
   }
-
-  confirm.addEventListener('click', () => {
-    if (!confirm.disabled && !confirm.hidden) applyProposal();
-  });
 
   async function interpretRecording() {
     if (interpret.hidden) return;
@@ -354,7 +361,7 @@ export function bindVoiceControls(createAudioManager, config) {
     const start = performance.now();
     pending = request;
     let rejected = false;
-    let applyLocally = false;
+    let applyOrder = false;
     syncInterpretationControls();
     setFeedback('interpreting', 'Interpretando la grabación…');
     const timeout = setTimeout(() => request.abort(new Error('La interpretación tardó demasiado.')), 32000);
@@ -367,8 +374,7 @@ export function bindVoiceControls(createAudioManager, config) {
       showTranscript(result.transcripcion || 'Sin voz reconocida');
       if (command.offer(result)) {
         element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
-        applyLocally = !remoteEnabled;
-        if (!applyLocally) setFeedback('proposal', 'Revisa la propuesta y confirma.');
+        applyOrder = true;
       } else {
         clearClip();
         clearResult();
@@ -390,7 +396,7 @@ export function bindVoiceControls(createAudioManager, config) {
         element('latency').textContent = `${Math.round(performance.now() - start)} ms`;
         pending = undefined;
         syncInterpretationControls();
-        if (applyLocally) applyProposal();
+        if (applyOrder) applyProposal();
         if (rejected) resumeListening('No reconocí una orden válida.');
       }
     }

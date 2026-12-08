@@ -41,7 +41,7 @@ export function createCommandController({proposalTtlMs, onChange}) {
     proposal = {...result};
     expiresAt = Date.now() + proposalTtlMs;
     proposalTimer = setTimeout(() => invalidate('La propuesta venció. Graba otra instrucción.'), proposalTtlMs);
-    onChange(snapshot(), 'Propuesta lista para confirmar.');
+    onChange(snapshot(), 'Orden validada.');
     return true;
   }
 
@@ -51,28 +51,28 @@ export function createCommandController({proposalTtlMs, onChange}) {
     // en curso para evitar que el movimiento se registre después de su propia parada.
     stopFlight = Promise.resolve(flight).catch(() => {}).then(() => transport.send(transport.stopCommand()));
     const currentStop = stopFlight;
-    const settled = message => {
+    const settled = (message, fault = false) => {
       stopFlight = undefined;
-      onChange(snapshot(), message);
+      onChange(snapshot(), message, {fault});
     };
     void currentStop.then(
       () => settled('DETENER aceptado por la API.'),
       () => {
         armed = false;
-        settled('DETENER sin aceptación confirmada. Verifica la conexión.');
+        settled('DETENER sin aceptación confirmada. Verifica la conexión.', true);
       },
     );
     return currentStop;
   }
 
-  function stop(message = 'DETENER · Control desarmado.', {forceRemote = false} = {}) {
+  function stop(message = 'DETENER · Control desarmado.', {forceRemote = false, fault = false} = {}) {
     const shouldSend = remote && (forceRemote || movement || flight);
     clearTimeout(movementTimer);
     discardProposal();
     armed = false;
     movement = undefined;
     const pendingStop = shouldSend ? sendStop(remote) : stopFlight;
-    onChange(snapshot(), message);
+    onChange(snapshot(), message, {fault});
     return pendingStop;
   }
 
@@ -99,7 +99,7 @@ export function createCommandController({proposalTtlMs, onChange}) {
     }
     discardProposal();
     if (remote ? command.name === 'DETENER' : codigo === LOCAL_STOP) {
-      stop('DETENER · Propuesta confirmada. Control desarmado.', {forceRemote: true});
+      stop('DETENER · Control desarmado.', {forceRemote: true});
       return true;
     }
     const operation = {codigo, duracion_ms};
@@ -121,7 +121,7 @@ export function createCommandController({proposalTtlMs, onChange}) {
       endPulse(operation, transport);
     }, () => {
       if (flight === currentFlight) flight = undefined;
-      if (movement === operation) stop('Falló la orden REST. Control desarmado.', {forceRemote: true});
+      if (movement === operation) stop('Falló la orden REST. Control desarmado.', {forceRemote: true, fault: true});
     });
     return true;
   }
@@ -139,7 +139,7 @@ export function createCommandController({proposalTtlMs, onChange}) {
     arm() {
       if (armed || stopFlight || (remote && !remote.ready())) return false;
       armed = true;
-      onChange(snapshot(), 'Control armado. Confirma una propuesta vigente para actuar.');
+      onChange(snapshot(), 'Control armado.');
       return true;
     },
   };

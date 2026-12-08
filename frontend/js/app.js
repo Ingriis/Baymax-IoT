@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { createAudioManager } from './audio-manager.js?v=conversacion-1';
-import { bindVoiceControls, renderControlState } from './ui.js?v=voz-directa-1';
+import { bindVoiceControls, renderControlState } from './ui.js?v=voz-rest-1';
 
 renderControlState(CONFIG.initialControlState);
 bindVoiceControls(createAudioManager, CONFIG);
