@@ -191,8 +191,13 @@ export function bindVoiceControls(createAudioManager, config) {
     setFeedback('error', 'El reconocimiento de voz requiere un navegador compatible y HTTPS o localhost.');
   }
   toggle.addEventListener('click', () => {
-    if (active) audio.stop();
-    else audio.start();
+    if (active) {
+      audio.stop();
+    } else {
+      clearClip();
+      cancelInterpretation();
+      audio.start();
+    }
   });
   finish.addEventListener('click', audio.finish);
   playback.addEventListener('play', () => {
@@ -316,12 +321,17 @@ export function bindVoiceControls(createAudioManager, config) {
         element('proposal').textContent = `Código ${result.codigo} · ${result.duracion_ms} ms`;
         setFeedback('proposal', 'Revisa la propuesta y confirma.');
       } else {
-        element('proposal').textContent = 'Orden rechazada';
-        setFeedback('error', 'La instrucción no produjo una propuesta válida.');
+        clearClip();
+        clearResult();
+        toggle.textContent = 'Volver a intentar';
+        setFeedback('error', 'No reconocí una orden válida. Prueba con una instrucción corta.');
       }
     } catch (error) {
       if (pending !== request) return;
+      clearClip();
+      clearResult();
       command.stop('Control desarmado por un fallo de interpretación.');
+      toggle.textContent = 'Volver a intentar';
       setFeedback('error', request.signal.aborted ? request.signal.reason.message : error.message);
     } finally {
       clearTimeout(timeout);
