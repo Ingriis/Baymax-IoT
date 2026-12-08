@@ -67,12 +67,18 @@ export function bindVoiceControls(createAudioManager, config) {
   let remainingActions = [];
   let resumeNotice;
   let spokenText;
+  let queuedText;
   let recording = false;
   const interpret = element('interpret');
   const cancel = element('cancel-interpretation');
   const provider = element('provider');
+  let latestFeedback = status.textContent;
+  function refreshFeedback() {
+    status.textContent = queuedText ? `${latestFeedback} · Una orden en espera.` : latestFeedback;
+  }
   function setFeedback(phase, message) {
-    status.textContent = message;
+    latestFeedback = message;
+    refreshFeedback();
     document.querySelector('.console').dataset.phase = phase;
   }
   const unavailableMessage = 'El servicio de interpretación todavía no está configurado para este sitio.';
@@ -116,10 +122,12 @@ export function bindVoiceControls(createAudioManager, config) {
         sessionEnabled = false;
         resumeAfterMovement = false;
         remainingActions = [];
+        queuedText = undefined;
+        if (active) audio.stop();
       }
       element('state').textContent = movement ? 'Orden activa' : armed ? 'Armado' : 'Desarmado';
       element('movement').textContent = movement ? `Código ${movement.codigo} · ${movement.duracion_ms} ms` : 'Ninguno';
-      if (!active && !pending) setFeedback(fault ? 'error' : movement ? 'movement' : 'idle', message);
+      if (!pending) setFeedback(fault ? 'error' : movement ? 'movement' : 'idle', message);
       if (!pending && !proposal && !movement) element('proposal').textContent = '—';
       const leftProposal = hadProposal && !proposal;
       hadProposal = Boolean(proposal);
@@ -145,10 +153,32 @@ export function bindVoiceControls(createAudioManager, config) {
     applyProposal();
   }
 
+  function hasActiveOrder() {
+    const {proposal, movement, stopping} = command.snapshot();
+    return Boolean(pending || proposal || movement || stopping || remainingActions.length);
+  }
+
+  function beginTextOrder(text) {
+    clearClip();
+    cancelInterpretation();
+    spokenText = text;
+    syncInterpretationControls();
+    void interpretRecording();
+  }
+
   function resumeListening(notice) {
     queueMicrotask(() => {
-      const {proposal, movement, stopping} = command.snapshot();
-      if (!sessionEnabled || active || pending || proposal || movement || stopping || document.hidden) return;
+      if (!sessionEnabled || hasActiveOrder() || document.hidden) return;
+      if (queuedText) {
+        const next = queuedText;
+        queuedText = undefined;
+        beginTextOrder(next);
+        return;
+      }
+      if (active) {
+        setFeedback('waiting', notice ? `${notice} Di «${wakePhrase}».` : `Di «${wakePhrase}».`);
+        return;
+      }
       resumeNotice = notice;
       audio.start();
     });
@@ -201,6 +231,7 @@ export function bindVoiceControls(createAudioManager, config) {
   const audio = createAudioManager({
     wakePhrase,
     maxDurationMs,
+    canRecord: () => sessionEnabled && !hasActiveOrder(),
     onState(state, message) {
       active = state !== 'idle' && state !== 'error';
       recording = state === 'recording';
@@ -213,21 +244,30 @@ export function bindVoiceControls(createAudioManager, config) {
       }
       if (state === 'error') {
         sessionEnabled = false;
+        queuedText = undefined;
         resumeNotice = undefined;
         clearClip();
         cancelInterpretation();
         command.stop();
       }
-      setFeedback(state, state === 'waiting' && resumeNotice ? `${resumeNotice} ${message}` : message);
+      if (!hasActiveOrder() || state === 'error') {
+        setFeedback(state, state === 'waiting' && resumeNotice ? `${resumeNotice} ${message}` : message);
+      }
       if (state === 'waiting') resumeNotice = undefined;
       syncInterpretationControls();
     },
     onText: voiceEndpoint ? text => {
-      clearClip();
-      cancelInterpretation();
-      spokenText = text;
-      syncInterpretationControls();
-      void interpretRecording();
+      if (!sessionEnabled) return;
+      if (/^(detente|detener|alto|stop)[.!¡¿?\s]*$/i.test(text)) {
+        stopControl('DETENER por voz · Escucha desactivada.', remoteEnabled);
+        return;
+      }
+      if (hasActiveOrder()) {
+        if (!queuedText) queuedText = text;
+        refreshFeedback();
+        return;
+      }
+      beginTextOrder(text);
     } : undefined,
     onClip(blob) {
       clearClip();
@@ -251,6 +291,7 @@ export function bindVoiceControls(createAudioManager, config) {
   toggle.addEventListener('click', () => {
     if (active) {
       sessionEnabled = false;
+      queuedText = undefined;
       audio.stop();
     } else {
       if (remoteEnabled && !transport.ready()) {
@@ -296,6 +337,7 @@ export function bindVoiceControls(createAudioManager, config) {
     if (event.key === 'Escape') settings.close();
   });
   provider.addEventListener('change', () => {
+    queuedText = undefined;
     const name = provider.selectedOptions[0].textContent;
     voiceOptions.textContent = name;
     voiceOptions.setAttribute('aria-label', `Opciones de voz, ${name}`);
@@ -305,6 +347,7 @@ export function bindVoiceControls(createAudioManager, config) {
     sessionEnabled = false;
     resumeAfterMovement = false;
     remainingActions = [];
+    queuedText = undefined;
     resumeNotice = undefined;
     if (active) audio.stop();
     clearClip();
@@ -368,6 +411,7 @@ export function bindVoiceControls(createAudioManager, config) {
     remoteEnabled,
   ));
   cancel.addEventListener('click', () => {
+    queuedText = undefined;
     clearClip();
     cancelInterpretation('Propuesta o solicitud cancelada.');
     resumeListening('Propuesta cancelada.');
@@ -392,7 +436,6 @@ export function bindVoiceControls(createAudioManager, config) {
 
   async function interpretRecording() {
     if (interpret.hidden) return;
-    if (active) audio.stop('Escucha pausada durante la interpretación.');
     cancelInterpretation('Preparando interpretación…');
     const request = new AbortController();
     const start = performance.now();
@@ -430,6 +473,8 @@ export function bindVoiceControls(createAudioManager, config) {
       clearClip();
       clearResult();
       sessionEnabled = false;
+      queuedText = undefined;
+      if (active) audio.stop();
       command.stop('Control desarmado por un fallo de interpretación.');
       toggle.textContent = 'Volver a intentar';
       setFeedback('error', request.signal.aborted ? request.signal.reason.message : error.message);

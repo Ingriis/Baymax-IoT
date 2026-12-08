@@ -5,7 +5,7 @@ export function isWakePhrase(text, wakePhrase) {
   return normalize(text) === normalize(wakePhrase);
 }
 
-export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip, onText }) {
+export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip, onText, canRecord = () => true }) {
   const Recognition = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
   const supported = Boolean(globalThis.isSecureContext && Recognition &&
     globalThis.MediaRecorder && navigator.mediaDevices?.getUserMedia);
@@ -35,22 +35,27 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip,
     recognition.lang = 'es-MX';
     recognition.continuous = true;
     recognition.interimResults = false;
-    let instruction;
+    let recordAfterRecognition = false;
+    const handled = new Set();
     recognition.onstart = () => {
       if (session === current) onState('waiting', `Di «${wakePhrase}».`);
     };
     recognition.onresult = event => {
-      if (session !== current || instruction !== undefined) return;
+      if (session !== current || recordAfterRecognition) return;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        if (!result.isFinal) continue;
+        if (!result.isFinal || handled.has(i)) continue;
+        handled.add(i);
         const source = result[0].transcript;
         const words = [...source.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
         const keyword = normalize(wakePhrase).split(' ');
         if (words.length < keyword.length || !keyword.every((word, index) => normalize(words[index][0]) === word)) continue;
         const nextWord = words[keyword.length];
-        if (!nextWord || onText) {
-          instruction = nextWord ? source.slice(nextWord.index).trim() : '';
+        if (nextWord && onText) {
+          onText(source.slice(nextWord.index).trim());
+          if (session !== current) return;
+        } else if (!nextWord && canRecord()) {
+          recordAfterRecognition = true;
           recognition.stop();
           return;
         }
@@ -71,8 +76,7 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip,
     recognition.onend = () => {
       if (session !== current) return;
       current.recognition = undefined;
-      if (instruction) onText(instruction);
-      else if (instruction === '') void record(current);
+      if (recordAfterRecognition) void record(current);
       else current.restart = setTimeout(() => listen(current), 350);
     };
     try {
