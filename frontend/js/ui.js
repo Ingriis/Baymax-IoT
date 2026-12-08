@@ -5,8 +5,7 @@ import { createWsClient } from './ws-client.js';
 
 const element = id => document.getElementById(id);
 
-export function renderControlState({ mode, state }) {
-  element('mode').textContent = mode;
+export function renderControlState({state}) {
   element('state').textContent = state;
 }
 
@@ -14,10 +13,12 @@ export function bindVoiceControls(createAudioManager, config) {
   const {wakePhrase, maxDurationMs, voiceEndpoint, proposalTtlMs} = config;
   const api = createApiClient(config);
   const remoteMode = element('remote-mode');
-  remoteMode.checked = false;
+  remoteMode.value = 'local';
+  const connectionChip = element('open-connection');
   const retry = element('retry-iot');
   let remoteEnabled = false;
   let connected = false;
+  let wsState = 'offline';
   let catalogReady = false;
   let commands = new Map();
   let connectionVersion = 0;
@@ -41,6 +42,7 @@ export function bindVoiceControls(createAudioManager, config) {
   const ws = createWsClient(config, {
     onState(state) {
       const wasConnected = connected;
+      wsState = state;
       connected = state === 'online';
       element('ws-status').textContent = {
         connecting: 'Conectando', reconnecting: 'Reconectando', online: 'Conectado', offline: 'Desconectado',
@@ -139,6 +141,13 @@ export function bindVoiceControls(createAudioManager, config) {
 
   function syncInterpretationControls() {
     const {proposal, movement, stopping} = command.snapshot();
+    connectionChip.hidden = !remoteEnabled;
+    element('open-voice').hidden = recording || Boolean(pending || movement);
+    const label = retry.hidden === false ? 'API sin conexión' :
+      !catalogReady || wsState === 'connecting' || wsState === 'reconnecting' ? 'Conectando…' :
+      connected ? 'Conectado' : 'WSS desconectado';
+    connectionChip.textContent = label;
+    connectionChip.dataset.connected = String(transport.ready());
     const canInterpret = voiceEndpoint && (clip || spokenText);
     const busy = Boolean(pending || movement || stopping);
     toggle.hidden = recording || busy || Boolean(proposal);
@@ -244,28 +253,37 @@ export function bindVoiceControls(createAudioManager, config) {
     if (active) audio.stop('Escucha pausada durante la reproducción.');
   });
   const settings = element('settings');
-  const openSettings = element('open-settings');
+  const voiceOptions = element('open-voice');
   const consoleView = document.querySelector('.console');
   const diagnostics = element('settings-connection');
-  const toggleConnection = element('toggle-connection');
-  openSettings.addEventListener('click', () => {
-    if (settings.open) { settings.close(); return; }
-    settings.show();
+  let dialogTrigger;
+  function openDetails(kind, trigger) {
+    if (settings.open && dialogTrigger === trigger) { settings.close(); return; }
+    dialogTrigger = trigger;
+    settings.dataset.panel = kind;
+    const showConnection = kind === 'connection';
+    diagnostics.hidden = !showConnection;
+    element('settings-general').hidden = showConnection;
+    element('settings-title').textContent = showConnection ? 'Conexión' : 'Opciones de voz';
+    if (!settings.open) settings.show();
     consoleView.hidden = true;
-  });
+    settings.querySelector('[type="submit"]').focus();
+  }
+  connectionChip.addEventListener('click', () => openDetails('connection', connectionChip));
+  voiceOptions.addEventListener('click', () => openDetails('voice', voiceOptions));
   settings.addEventListener('close', () => {
     consoleView.hidden = false;
-    if (document.activeElement !== element('stop')) openSettings.focus();
+    if (document.activeElement !== element('stop')) {
+      (dialogTrigger?.hidden ? remoteMode : dialogTrigger)?.focus();
+    }
   });
   settings.addEventListener('keydown', event => {
     if (event.key === 'Escape') settings.close();
   });
-  toggleConnection.addEventListener('click', () => {
-    diagnostics.hidden = !diagnostics.hidden;
-    element('settings-general').hidden = !diagnostics.hidden;
-    toggleConnection.textContent = diagnostics.hidden ? 'Ver conexión' : 'Volver a ajustes';
-  });
   provider.addEventListener('change', () => {
+    const name = provider.selectedOptions[0].textContent;
+    voiceOptions.textContent = name;
+    voiceOptions.setAttribute('aria-label', `Opciones de voz, ${name}`);
     cancelInterpretation(clip ? 'Grabación lista para interpretar.' : 'Graba una instrucción para comenzar.');
   });
   function stopControl(message, forceRemote = false) {
@@ -307,12 +325,14 @@ export function bindVoiceControls(createAudioManager, config) {
   }
 
   remoteMode.addEventListener('change', () => {
-    const next = remoteMode.checked;
+    const next = remoteMode.value === 'rest';
     stopControl('Cambio de modo · Control desarmado.');
     remoteEnabled = next;
     command.setRemote(next ? transport : undefined);
-    element('mode').textContent = next ? 'REST' : 'Local';
-    if (next) void connectVehicle();
+    if (next) {
+      setFeedback('idle', 'REST activo. Usa este modo solo con el vehículo desconectado.');
+      void connectVehicle();
+    }
     else {
       connectionVersion++;
       catalogReady = false;

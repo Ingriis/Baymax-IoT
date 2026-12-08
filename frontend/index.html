@@ -6,20 +6,24 @@
   <meta name="theme-color" content="#101b20">
   <meta name="baymax-voice-endpoint" content="https://vehiculo-iot-ingrid.duckdns.org/baymax/voice/interpret">
   <title>Baymax</title>
-  <link rel="stylesheet" href="./css/styles.css?v=signal-1">
-  <script type="module" src="./js/app.js?v=voz-rest-1"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=modo-1">
+  <script type="module" src="./js/app.js?v=modo-1"></script>
 </head>
 <body>
   <main class="app-shell">
     <header class="app-header">
       <h1>Baymax</h1>
-      <div class="actions">
-        <button class="quiet" id="open-settings" type="button" aria-label="Abrir ajustes">Ajustes</button>
-        <button class="stop" id="stop" type="button">DETENER</button>
+      <div class="mode-strip">
+        <select id="remote-mode" aria-label="Modo de control">
+          <option value="local">Local</option>
+          <option value="rest">REST</option>
+        </select>
+        <span id="state">Desarmado</span>
+        <button class="status-chip" id="open-connection" type="button" aria-haspopup="dialog" aria-live="polite" hidden>Conectando…</button>
       </div>
+      <button class="stop" id="stop" type="button">DETENER</button>
     </header>
     <section class="console" data-phase="idle" aria-label="Control por voz">
-      <p class="state-line"><span id="mode">Local</span><span aria-hidden="true">·</span><span id="state">Desarmado</span></p>
       <div class="signal" aria-hidden="true">
         <div class="signal-orbit"></div>
         <div class="signal-core">
@@ -46,13 +50,14 @@
         <button class="quiet" id="cancel-interpretation" type="button" hidden>Cancelar</button>
       </div>
       <audio id="playback" controls hidden aria-label="Grabación de prueba"></audio>
+      <button id="open-voice" class="voice-link" type="button" aria-label="Opciones de voz, Groq" aria-haspopup="dialog">Groq</button>
     </section>
   </main>
   <dialog id="settings" aria-labelledby="settings-title">
     <header class="dialog-header">
-      <h2 id="settings-title">Ajustes</h2>
+      <h2 id="settings-title">Conexión</h2>
       <div class="actions">
-        <button class="quiet" id="toggle-connection" type="button">Ver conexión</button>
+        <button class="quiet" id="retry-iot" type="button" hidden>Reintentar</button>
         <form method="dialog"><button class="quiet" type="submit">Listo</button></form>
       </div>
     </header>
@@ -63,7 +68,6 @@
           <select id="provider"><option value="groq">Groq</option><option value="gemini">Gemini</option></select>
         </label>
       </div>
-      <label class="rest-option"><input id="remote-mode" type="checkbox"> REST · solo con el vehículo desconectado</label>
     </div>
     <div id="settings-connection" hidden>
       <dl class="metrics">
@@ -77,7 +81,6 @@
         <div><dt>Respuesta HTTP</dt><dd id="http-result">—</dd></div>
         <div><dt>Último evento WSS</dt><dd id="ws-event">—</dd></div>
       </dl>
-      <button class="quiet" id="retry-iot" type="button" hidden>Reintentar conexión</button>
     </div>
   </dialog>
 </body>

@@ -41,13 +41,13 @@ Un audio sintético en español de México con «Sube las horquillas» obtuvo HT
 
 ## Ejecución por voz
 
-En modo local, una orden válida precedida por «Oye Baymax» activa un pulso simulado de 500 a 1000 ms. En modo REST, cada orden validada se envía directamente tras la activación por voz. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, deja desmarcada la opción Habilitar REST.
+En modo local, una orden válida precedida por «Oye Baymax» activa un pulso simulado de 500 a 1000 ms. En modo REST, cada orden validada se envía directamente tras la activación por voz. **DETENER** termina la simulación de inmediato y desarma el control. Una propuesta vencida, un cambio de proveedor, una nueva grabación, un fallo o la página oculta invalidan la propuesta. Para mantener todo simulado, mantén seleccionado **Local**.
 
 ## Prueba local de REST y WSS
 
 Con FastAPI activo, ejecuta `python dev_server.py` desde la raíz y abre [Baymax en localhost](http://127.0.0.1:8081/). La API de AWS acepta el origen de GitHub Pages, pero rechaza los orígenes de Live Server y localhost. El servidor de desarrollo escucha solo en loopback y reenvía las rutas necesarias para probar la integración. GitHub Pages usará REST y WSS directos cuando se publique.
 
-Con el hardware desconectado, marca **Habilitar REST**, espera API y WSS, activa la escucha y pronuncia una orden precedida por «Oye Baymax». Compara la aceptación HTTP con el evento `movement` en el cliente WSS. **DETENER** funciona sin IA. Si hay una escritura en curso, el control se desarma enseguida y la orden de parada queda priorizada tras esa petición o su timeout. Si se pierde la red, el evento o la parada pueden quedar sin confirmar.
+Con el hardware desconectado, selecciona **REST** en el selector de modo, espera API y WSS, activa la escucha y pronuncia una orden precedida por «Oye Baymax». Compara la aceptación HTTP con el evento `movement` en el cliente WSS. **DETENER** funciona sin IA. Si hay una escritura en curso, el control se desarma enseguida y la orden de parada queda priorizada tras esa petición o su timeout. Si se pierde la red, el evento o la parada pueden quedar sin confirmar.
 
 La prueba con el cliente WSS independiente recibió `initial_state`, HTTP 201 al enviar una única orden DETENER y un evento `movement` coincidente con vehículo 1, ID 9 y código 9. Aún falta la matriz de pruebas con todas las órdenes por voz.
 
@@ -59,7 +59,7 @@ GitHub Pages publica `main` desde la raíz. La portada enlaza a `frontend/` y Je
 
 ## Uso sin desplazamiento
 
-Baymax usa una pantalla. Configura el proveedor y modo en **Ajustes**. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. El modo Local aplica la propuesta directamente en la simulación. El modo REST envía la orden sin clic adicional. **DETENER** permanece en el encabezado; los diagnósticos están en **Ajustes → Ver conexión**.
+Baymax usa una pantalla. Selecciona **Local** o **REST** en la pantalla principal. El nombre del proveedor abre las opciones de voz. Con el servicio disponible, el clip se interpreta automáticamente al finalizar. El modo Local aplica la propuesta directamente en la simulación. El modo REST envía la orden sin clic adicional. **DETENER** permanece en el encabezado; el indicador de conexión abre los diagnósticos en modo REST.
 
 La página publicada usa el servicio HTTPS en EC2 mediante la ruta `/baymax/voice/interpret`. Caddy quita el prefijo `/baymax` y reenvía la solicitud al FastAPI de Baymax en el puerto local 8001.
 
