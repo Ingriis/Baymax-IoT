@@ -18,6 +18,13 @@ export function bindVoiceControls(createAudioManager, config) {
   let wsState = 'offline';
   let catalogReady = false;
   let commands = new Map();
+
+  // Si Baymax está incrustado en CONTROL, sincroniza el gemelo digital con
+  // las órdenes que la API ya aceptó. No sustituye el envío REST.
+  function notifyParent(commandName) {
+    if (window.parent === window || !commandName) return;
+    window.parent.postMessage({type: 'control-iot-command', command: commandName}, location.origin);
+  }
   let connectionVersion = 0;
   const transport = {
     find: code => commands.get(code),
@@ -115,6 +122,11 @@ export function bindVoiceControls(createAudioManager, config) {
   const command = createCommandController({
     proposalTtlMs,
     onChange({armed, proposal, movement, stopping}, message, {fault} = {}) {
+      if (message?.startsWith('API aceptó el código') && movement) {
+        notifyParent(commands.get(String(movement.codigo))?.name);
+      } else if (message?.startsWith('DETENER aceptado')) {
+        notifyParent('DETENER');
+      }
       if (fault) {
         sessionEnabled = false;
         resumeAfterMovement = false;
