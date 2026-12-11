@@ -1,4 +1,5 @@
 export function createApiClient({apiBaseUrl, vehicleId}, fetcher = globalThis.fetch) {
+  const blockedCommands = new Set(['GIRAR_IZQUIERDA', 'GIRAR_DERECHA']);
   const base = new URL(apiBaseUrl);
   if ((base.protocol !== 'https:' && base.href !== 'http://127.0.0.1:8081/dev/iot/') || !Number.isSafeInteger(vehicleId) || vehicleId < 1) {
     throw new Error('Configuración inválida de API o vehículo.');
@@ -30,7 +31,7 @@ export function createApiClient({apiBaseUrl, vehicleId}, fetcher = globalThis.fe
         const code = String(item.codigo);
         if (Number(item.id_vehiculo) === vehicleId && Number(item.activo) === 1 &&
             Number.isSafeInteger(id) && id > 0 && /^[0-9]+$/.test(code) &&
-            typeof item.nombre === 'string') {
+            typeof item.nombre === 'string' && !blockedCommands.has(item.nombre)) {
           if (commands.has(code)) throw new Error('El catálogo tiene códigos duplicados.');
           commands.set(code, {id, code, name: item.nombre});
         }
