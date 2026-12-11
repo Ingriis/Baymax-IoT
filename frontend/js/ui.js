@@ -1,4 +1,4 @@
-import { interpretClip } from './ai-client.js?v=secuencia-1';
+import { interpretClip } from './ai-client.js?v=comandos-canonicos-1';
 import { createCommandController, isProposal } from './command-controller.js?v=secuencia-1';
 import { createApiClient } from './api-client.js?v=sin-giros-simples-1';
 import { createWsClient } from './ws-client.js';

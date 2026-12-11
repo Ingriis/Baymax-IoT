@@ -34,6 +34,12 @@ export async function encodeWav(blob) {
 
 export async function interpretClip({url, provider, blob, transcript, signal}) {
   const body = new FormData();
+  body.append('allowed_commands', JSON.stringify([
+    'ENCENDER', 'APAGAR', 'AVANZAR', 'RETROCEDER',
+    'AVANZAR_IZQUIERDA', 'AVANZAR_DERECHA',
+    'RETROCEDER_IZQUIERDA', 'RETROCEDER_DERECHA',
+    'SUBIR_HORQUILLAS', 'BAJAR_HORQUILLAS', 'LUCES', 'SONIDO', 'DETENER',
+  ]));
   if (transcript) body.append('transcript', transcript);
   else body.append('audio', await encodeWav(blob), 'instruccion.wav');
   body.append('provider', provider);
