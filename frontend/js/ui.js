@@ -12,10 +12,8 @@ export function renderControlState({state}) {
 export function bindVoiceControls(createAudioManager, config) {
   const {wakePhrase, maxDurationMs, voiceEndpoint, proposalTtlMs} = config;
   const api = createApiClient(config);
-  const remoteMode = element('remote-mode');
   const connectionChip = element('open-connection');
   const retry = element('retry-iot');
-  let remoteEnabled = remoteMode.value === 'rest';
   let connected = false;
   let wsState = 'offline';
   let catalogReady = false;
@@ -46,7 +44,7 @@ export function bindVoiceControls(createAudioManager, config) {
       element('ws-status').textContent = {
         connecting: 'Conectando', reconnecting: 'Reconectando', online: 'Conectado', offline: 'Desconectado',
       }[state];
-      if (remoteEnabled && wasConnected && !connected) stopControl('WSS desconectado · Control desarmado.');
+      if (wasConnected && !connected) stopControl('WSS desconectado · Control desarmado.');
       syncInterpretationControls();
     },
     onEvent(event) {
@@ -69,7 +67,6 @@ export function bindVoiceControls(createAudioManager, config) {
   let queuedText;
   let recording = false;
   const interpret = element('interpret');
-  const confirm = element('confirm-order');
   const cancel = element('cancel-interpretation');
   const provider = element('provider');
   let latestFeedback = status.textContent;
@@ -150,10 +147,7 @@ export function bindVoiceControls(createAudioManager, config) {
       stopControl('Secuencia cancelada. El comando ya no está disponible.');
       return;
     }
-    if (remoteEnabled) {
-      element('proposal').textContent = `Código ${command.snapshot().proposal.codigo}`;
-      setFeedback('proposal', 'Revisa y confirma la siguiente orden.');
-    } else applyProposal();
+    applyProposal();
   }
 
   function hasActiveOrder() {
@@ -189,7 +183,9 @@ export function bindVoiceControls(createAudioManager, config) {
 
   function syncInterpretationControls() {
     const {proposal, movement, stopping} = command.snapshot();
-    connectionChip.hidden = !remoteEnabled;
+    connectionChip.hidden = false;
+    element('api-status').dataset.state = catalogReady ? 'online' : retry.hidden ? 'pending' : 'error';
+    element('ws-status').dataset.state = connected ? 'online' : wsState === 'reconnecting' || wsState === 'offline' ? 'error' : 'pending';
     element('open-voice').hidden = recording || Boolean(pending || movement);
     const label = retry.hidden === false ? 'API sin conexión' :
       !catalogReady || wsState === 'connecting' || wsState === 'reconnecting' ? 'Conectando…' :
@@ -201,8 +197,6 @@ export function bindVoiceControls(createAudioManager, config) {
     toggle.hidden = recording || busy || Boolean(proposal);
     finish.hidden = !recording;
     interpret.hidden = !canInterpret || busy || recording || Boolean(proposal);
-    confirm.hidden = !remoteEnabled || !proposal || busy || recording;
-    confirm.disabled = !transport.ready();
     cancel.hidden = !pending && !proposal;
     playback.hidden = !audioUrl || recording || busy || Boolean(proposal);
     element('result').hidden = !proposal && !transcript.length;
@@ -264,7 +258,7 @@ export function bindVoiceControls(createAudioManager, config) {
     onText: voiceEndpoint ? text => {
       if (!sessionEnabled) return;
       if (/^(detente|detener|alto|stop)[.!¡¿?\s]*$/i.test(text)) {
-        stopControl('DETENER por voz · Escucha desactivada.', remoteEnabled);
+        stopControl('DETENER por voz · Escucha desactivada.', true);
         return;
       }
       if (hasActiveOrder()) {
@@ -299,7 +293,7 @@ export function bindVoiceControls(createAudioManager, config) {
       queuedText = undefined;
       audio.stop();
     } else {
-      if (remoteEnabled && !transport.ready()) {
+      if (!transport.ready()) {
         setFeedback('error', 'REST aún no está listo. Verifica la API y WSS en Ajustes.');
         return;
       }
@@ -335,7 +329,7 @@ export function bindVoiceControls(createAudioManager, config) {
   settings.addEventListener('close', () => {
     consoleView.hidden = false;
     if (document.activeElement !== element('stop')) {
-      (dialogTrigger?.hidden ? remoteMode : dialogTrigger)?.focus();
+      (dialogTrigger?.hidden ? connectionChip : dialogTrigger)?.focus();
     }
   });
   settings.addEventListener('keydown', event => {
@@ -366,12 +360,19 @@ export function bindVoiceControls(createAudioManager, config) {
     retry.hidden = true;
     element('api-status').textContent = 'Consultando catálogo';
     element('rds-status').textContent = 'Verificando';
+    element('rds-status').dataset.state = 'pending';
     ws.start();
     syncInterpretationControls();
     void api.databaseHealth().then(available => {
-      if (version === connectionVersion) element('rds-status').textContent = available ? 'Disponible' : 'No disponible';
+      if (version === connectionVersion) {
+        element('rds-status').textContent = available ? 'Activo · conectado' : 'No disponible';
+        element('rds-status').dataset.state = available ? 'online' : 'error';
+      }
     }, () => {
-      if (version === connectionVersion) element('rds-status').textContent = 'Sin verificar';
+      if (version === connectionVersion) {
+        element('rds-status').textContent = 'Sin verificar';
+        element('rds-status').dataset.state = 'error';
+      }
     });
     try {
       const current = await api.loadCatalog();
@@ -388,33 +389,9 @@ export function bindVoiceControls(createAudioManager, config) {
     syncInterpretationControls();
   }
 
-  remoteMode.addEventListener('change', () => {
-    const next = remoteMode.value === 'rest';
-    stopControl('Cambio de modo · Control desarmado.');
-    remoteEnabled = next;
-    command.setRemote(next ? transport : undefined);
-    if (next) {
-      setFeedback('idle', 'REST activo. Usa este modo solo con el vehículo desconectado.');
-      void connectVehicle();
-    }
-    else {
-      connectionVersion++;
-      catalogReady = false;
-      ws.stop();
-      retry.hidden = true;
-      element('api-status').textContent = 'Sin verificar';
-      element('rds-status').textContent = 'Sin verificar';
-    }
-    syncInterpretationControls();
-  });
-  retry.addEventListener('click', () => { if (remoteEnabled) void connectVehicle(); });
-  window.addEventListener('offline', () => {
-    if (remoteEnabled) stopControl('Red desconectada · Control desarmado.');
-  });
-  element('stop').addEventListener('click', () => stopControl(
-    remoteEnabled ? 'DETENER solicitado · Control desarmado.' : 'DETENER · Simulación desarmada.',
-    remoteEnabled,
-  ));
+  retry.addEventListener('click', () => void connectVehicle());
+  window.addEventListener('offline', () => stopControl('Red desconectada · Control desarmado.'));
+  element('stop').addEventListener('click', () => stopControl('DETENER solicitado · Control desarmado.', true));
   cancel.addEventListener('click', () => {
     queuedText = undefined;
     remainingActions = [];
@@ -422,10 +399,9 @@ export function bindVoiceControls(createAudioManager, config) {
     cancelInterpretation('Propuesta o solicitud cancelada.');
     resumeListening('Propuesta cancelada.');
   });
-  confirm.addEventListener('click', applyProposal);
   function applyProposal() {
     if (!sessionEnabled) return;
-    if (remoteEnabled && !transport.ready()) {
+    if (!transport.ready()) {
       stopControl('Se perdió la conexión REST o WSS. Activa la escucha cuando se recupere.');
       return;
     }
@@ -437,7 +413,7 @@ export function bindVoiceControls(createAudioManager, config) {
       return;
     }
     clearClip();
-    element('proposal').textContent = remoteEnabled ? 'Orden enviada a la API' : 'Aplicada en modo local';
+    element('proposal').textContent = 'Orden enviada a la API';
     syncInterpretationControls();
   }
 
@@ -461,9 +437,8 @@ export function bindVoiceControls(createAudioManager, config) {
       showTranscript(result.transcripcion || 'Sin voz reconocida');
       const actions = result.valido ? (result.acciones ?? [result]) : [];
       const allowed = Array.isArray(actions) && actions.length >= 1 && actions.length <= 2 &&
-        actions.every(action => isProposal(action) && (!remoteEnabled || transport.find(action.codigo))) &&
-        (actions.length === 1 || actions.every(action => remoteEnabled
-          ? transport.find(action.codigo)?.name !== 'DETENER' : action.codigo !== '9'));
+        actions.every(action => isProposal(action) && transport.find(action.codigo)) &&
+        (actions.length === 1 || actions.every(action => transport.find(action.codigo)?.name !== 'DETENER'));
       if (allowed && command.offer(actions[0])) {
         remainingActions = actions.slice(1);
         element('proposal').textContent = `Código ${actions.map(action => action.codigo).join(' → ')}`;
@@ -491,10 +466,7 @@ export function bindVoiceControls(createAudioManager, config) {
         element('latency').textContent = `${Math.round(performance.now() - start)} ms`;
         pending = undefined;
         syncInterpretationControls();
-        if (applyOrder) {
-          if (remoteEnabled) setFeedback('proposal', 'Revisa y confirma la orden.');
-          else applyProposal();
-        }
+        if (applyOrder) applyProposal();
         if (rejected) resumeListening('No reconocí una orden válida.');
       }
     }
@@ -504,9 +476,7 @@ export function bindVoiceControls(createAudioManager, config) {
     if (document.hidden) stopControl('Control desarmado al ocultar la página.');
   });
   window.addEventListener('pagehide', () => stopControl('Control desarmado al salir de la página.'));
-  if (remoteEnabled) {
-    command.setRemote(transport);
-    if (audio.supported) setFeedback('idle', 'REST seleccionado · Activa la escucha para comenzar.');
-    void connectVehicle();
-  }
+  command.setRemote(transport);
+  if (audio.supported) setFeedback('idle', 'Activa la escucha para comenzar.');
+  void connectVehicle();
 }

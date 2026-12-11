@@ -10,24 +10,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/styles.css?v=control-iot-1">
-  <link rel="stylesheet" href="https://ingriis.github.io/control-iot/assets/css/control-theme.css?v=2">
-  <script type="module" src="./js/app.js?v=rest-default-1"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=service-strip">
+  <link rel="stylesheet" href="https://ingriis.github.io/control-iot/assets/css/control-theme.css?v=3">
+  <script type="module" src="./js/app.js?v=rest-only"></script>
 </head>
 <body>
   <main class="app-shell">
     <header class="app-header control-sensor-topbar">
       <div class="voice-brand"><h1>Baymax</h1><a class="control-return" href="https://ingriis.github.io/control-iot/">Volver a CONTROL</a></div>
       <div class="mode-strip">
-        <select id="remote-mode" aria-label="Modo de control">
-          <option value="local">Local</option>
-          <option value="rest" selected>REST</option>
-        </select>
         <span id="state">Desarmado</span>
         <button class="status-chip" id="open-connection" type="button" aria-haspopup="dialog" aria-live="polite" hidden>Conectando…</button>
       </div>
       <button class="stop" id="stop" type="button">DETENER</button>
     </header>
+    <div class="control-service-strip" aria-label="Estado de servicios" role="status">
+      <span class="service-indicator">API <span id="api-status">Conectando…</span></span>
+      <span class="service-indicator">WSS <span id="ws-status">Conectando…</span></span>
+      <span class="service-indicator">RDS <span id="rds-status">Sin verificar</span></span>
+    </div>
     <section class="console control-sensor-panel" data-phase="idle" aria-label="Control por voz">
       <div class="signal" aria-hidden="true">
         <div class="signal-orbit"></div>
@@ -52,7 +53,6 @@
         <button class="action" id="listen" type="button" aria-pressed="false">Activar escucha</button>
         <button class="action" id="finish" type="button" hidden>Finalizar</button>
         <button class="action" id="interpret" type="button" hidden>Interpretar</button>
-        <button class="action" id="confirm-order" type="button" hidden>Confirmar orden</button>
         <button class="quiet" id="cancel-interpretation" type="button" hidden>Cancelar</button>
       </div>
       <audio id="playback" controls hidden aria-label="Grabación de prueba"></audio>
@@ -78,9 +78,6 @@
     </div>
     <div id="settings-connection" hidden>
       <dl class="metrics">
-        <div><dt>API IoT</dt><dd id="api-status">Sin verificar</dd></div>
-        <div><dt>WSS</dt><dd id="ws-status">Desconectado</dd></div>
-        <div><dt>RDS</dt><dd id="rds-status">Sin verificar</dd></div>
         <div><dt>Latencia IA</dt><dd id="latency">—</dd></div>
       </dl>
       <dl class="details">
