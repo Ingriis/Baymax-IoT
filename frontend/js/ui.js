@@ -443,16 +443,18 @@ export function bindVoiceControls(createAudioManager, config) {
         const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_DERECHA');
         if (combined) actions = [{...actions[0], codigo: combined.code}];
       }
+      const saysRight = /\b(gira|girar|giro)\b.*\b(derecha|derecho)\b/.test(spoken);
+      const saysLeft = /\b(gira|girar|giro)\b.*\b(izquierda|izquierdo)\b/.test(spoken);
       const saysOppositeOfRight = /(contrari[oa]|opuest[oa]|otro\s+lado)\s+de\s+la\s+derecha/.test(spoken);
       const saysOppositeOfLeft = /(contrari[oa]|opuest[oa]|otro\s+lado)\s+de\s+la\s+izquierda/.test(spoken);
-      if (actions.length === 1 && (/girar\s+(a\s+la\s+)?izquierda/.test(spoken) || saysOppositeOfRight) &&
+      if ((actions.length === 0 || actions.length === 1) && (saysLeft || saysOppositeOfRight) &&
           !/retroceder|atr[aá]s/.test(spoken)) {
         const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_IZQUIERDA');
-        if (combined) actions = [{...actions[0], codigo: combined.code}];
+        if (combined) actions = [{...(actions[0] || {}), codigo: combined.code, duracion_ms: actions[0]?.duracion_ms || 700, transcripcion: result.transcripcion || spoken}];
       }
-      if (actions.length === 1 && saysOppositeOfLeft && !/retroceder|atr[aá]s/.test(spoken)) {
+      if ((actions.length === 0 || actions.length === 1) && (saysRight || saysOppositeOfLeft) && !/retroceder|atr[aá]s/.test(spoken)) {
         const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_DERECHA');
-        if (combined) actions = [{...actions[0], codigo: combined.code}];
+        if (combined) actions = [{...(actions[0] || {}), codigo: combined.code, duracion_ms: actions[0]?.duracion_ms || 700, transcripcion: result.transcripcion || spoken}];
       }
       const allowed = Array.isArray(actions) && actions.length >= 1 && actions.length <= 2 &&
         actions.every(action => isProposal(action) && transport.find(action.codigo)) &&
