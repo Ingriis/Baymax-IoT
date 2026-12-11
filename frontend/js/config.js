@@ -13,5 +13,5 @@ export const CONFIG = Object.freeze({
   maxDurationMs: 7800,
   proposalTtlMs: 20000,
   voiceEndpoint,
-  initialControlState: Object.freeze({ mode: 'Local', state: 'Desarmado' }),
+  initialControlState: Object.freeze({ mode: 'REST', state: 'Desarmado' }),
 });
