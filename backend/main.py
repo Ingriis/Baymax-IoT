@@ -70,7 +70,9 @@ def read_catalog():
             items = json.load(response)
         catalog = {
             str(item["codigo"]): item["nombre"]
-            for item in items if item["activo"] == 1
+            for item in items if item["activo"] == 1 and item["nombre"] not in {
+                "GIRAR_IZQUIERDA", "GIRAR_DERECHA"
+            }
         }
         if not catalog:
             raise ValueError("Catálogo vacío")
