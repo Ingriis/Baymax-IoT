@@ -435,7 +435,19 @@ export function bindVoiceControls(createAudioManager, config) {
       });
       if (pending !== request) return;
       showTranscript(result.transcripcion || 'Sin voz reconocida');
-      const actions = result.valido ? (result.acciones ?? [result]) : [];
+      let actions = result.valido ? (result.acciones ?? [result]) : [];
+      // En Baymax, una orden corta de "girar" se entiende como avance combinado.
+      const spoken = String(result.transcripcion || spokenText || '').toLowerCase();
+      if (actions.length === 1 && /girar\s+(a\s+la\s+)?derecha/.test(spoken) &&
+          !/retroceder|atr[aá]s/.test(spoken)) {
+        const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_DERECHA');
+        if (combined) actions = [{...actions[0], codigo: combined.code}];
+      }
+      if (actions.length === 1 && /girar\s+(a\s+la\s+)?izquierda/.test(spoken) &&
+          !/retroceder|atr[aá]s/.test(spoken)) {
+        const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_IZQUIERDA');
+        if (combined) actions = [{...actions[0], codigo: combined.code}];
+      }
       const allowed = Array.isArray(actions) && actions.length >= 1 && actions.length <= 2 &&
         actions.every(action => isProposal(action) && transport.find(action.codigo)) &&
         (actions.length === 1 || actions.every(action => transport.find(action.codigo)?.name !== 'DETENER'));
