@@ -443,9 +443,15 @@ export function bindVoiceControls(createAudioManager, config) {
         const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_DERECHA');
         if (combined) actions = [{...actions[0], codigo: combined.code}];
       }
-      if (actions.length === 1 && /girar\s+(a\s+la\s+)?izquierda/.test(spoken) &&
+      const saysOppositeOfRight = /(contrari[oa]|opuest[oa]|otro\s+lado)\s+de\s+la\s+derecha/.test(spoken);
+      const saysOppositeOfLeft = /(contrari[oa]|opuest[oa]|otro\s+lado)\s+de\s+la\s+izquierda/.test(spoken);
+      if (actions.length === 1 && (/girar\s+(a\s+la\s+)?izquierda/.test(spoken) || saysOppositeOfRight) &&
           !/retroceder|atr[aá]s/.test(spoken)) {
         const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_IZQUIERDA');
+        if (combined) actions = [{...actions[0], codigo: combined.code}];
+      }
+      if (actions.length === 1 && saysOppositeOfLeft && !/retroceder|atr[aá]s/.test(spoken)) {
+        const combined = [...commands.values()].find(entry => entry.name === 'AVANZAR_DERECHA');
         if (combined) actions = [{...actions[0], codigo: combined.code}];
       }
       const allowed = Array.isArray(actions) && actions.length >= 1 && actions.length <= 2 &&
