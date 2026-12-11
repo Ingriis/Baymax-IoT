@@ -63,6 +63,14 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip,
     };
     recognition.onerror = ({error}) => {
       if (session !== current || error === 'no-speech') return;
+      if (error === 'not-allowed') {
+        // Chrome móvil puede rechazar SpeechRecognition aunque el micrófono tenga permiso.
+        // En ese caso grabamos el clip directamente y lo enviamos al intérprete.
+        current.directRecording = true;
+        recognition.abort();
+        void record(current, 'El reconocimiento de voz no está disponible. Habla ahora; grabando directamente.');
+        return;
+      }
       const messages = {
         'not-allowed': 'El micrófono está bloqueado. Permítelo en el navegador y vuelve a activar la escucha.',
         'service-not-allowed': 'El navegador bloqueó el servicio de reconocimiento de voz.',
@@ -76,7 +84,7 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip,
     recognition.onend = () => {
       if (session !== current) return;
       current.recognition = undefined;
-      if (recordAfterRecognition) void record(current);
+      if (recordAfterRecognition && !current.directRecording) void record(current);
       else current.restart = setTimeout(() => listen(current), 350);
     };
     try {
@@ -86,8 +94,8 @@ export function createAudioManager({ wakePhrase, maxDurationMs, onState, onClip,
     }
   }
 
-  async function record(current) {
-    onState('starting', 'Frase detectada. Preparando el micrófono…');
+  async function record(current, message = 'Frase detectada. Preparando el micrófono…') {
+    onState('starting', message);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (session !== current) {
